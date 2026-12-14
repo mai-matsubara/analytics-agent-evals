@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import re
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import yaml
@@ -221,3 +223,82 @@ def render_full(schema: Schema, metrics: Metrics, domain: str | None = None) -> 
         for c in m.caveats:
             out.append(f"- caveat: {c}")
     return "\n".join(out)
+
+
+# --- Definitions behind one answer (returned by the MCP ``ask`` tool) -----------
+
+_WORD = re.compile(r"[a-z0-9]+")
+
+
+def _key(text: str) -> str:
+    return "_".join(_WORD.findall(text.lower()))
+
+
+def _column(schema: Schema, ref: str) -> dict[str, str]:
+    table, _, col = ref.partition(".")
+    c = schema.tables.get(table, Table(grain="", primary_key=[], columns={})).columns.get(col)
+    return {"column": ref, "type": c.type if c else "", "description": c.description if c else ""}
+
+
+def _matched_metrics(metrics: Metrics, names: list[str], sql: str | None) -> list[str]:
+    keys = [_key(n) for n in names if n.strip()]
+    found = [m for m in metrics.metrics if any(k == m or (len(k) >= 6 and k in m) for k in keys)]
+    if sql:  # output aliases such as ``AS net_revenue``
+        aliases = set(_WORD.findall(sql.lower()))
+        found += [m for m in metrics.metrics if m in aliases and m not in found]
+    return found
+
+
+def definitions_used(
+    schema: Schema,
+    metrics: Metrics,
+    *,
+    question: str,
+    metric_names: list[str] | None = None,
+    sql: str | None = None,
+) -> dict[str, Any]:
+    """The governed definitions behind one answer, copied from the YAML (no generated text).
+
+    - ``metrics``: each metric the interpretation or the SQL used, with its description,
+      formula, filters (name, description, SQL), date column and type, unit, and any
+      maturity rule and caveats.
+    - ``ambiguous_terms``: words in the question that name columns with different
+      meanings in different tables (for example ``channel``), with each meaning.
+    """
+    out: dict[str, Any] = {"as_of": str(schema.as_of), "timezone": schema.timezone}
+    used = []
+    for name in _matched_metrics(metrics, metric_names or [], sql):
+        m = metrics.metrics[name]
+        d: dict[str, Any] = {
+            "name": name,
+            "description": " ".join(m.description.split()),
+            "formula": m.formula,
+            "filters": [
+                {
+                    "name": f,
+                    "description": metrics.common_filters[f].description,
+                    "sql": metrics.common_filters[f].sql,
+                }
+                for f in m.filters
+                if f in metrics.common_filters
+            ],
+            "date_column": _column(schema, m.date_column),
+            "unit": m.unit,
+        }
+        if m.maturity_days is not None:
+            d["maturity_days"] = m.maturity_days
+        if m.caveats:
+            d["caveats"] = m.caveats
+        used.append(d)
+    out["metrics"] = used
+
+    words = set(_WORD.findall(question.lower()))
+    ambiguous = []
+    for word in sorted(words):
+        refs = [f"{t}.{word}" for t, tab in schema.tables.items() if word in tab.columns]
+        meanings = {schema.tables[r.split(".")[0]].columns[word].description for r in refs}
+        if len(refs) > 1 and len(meanings) > 1:
+            ambiguous.append({"term": word, "meanings": [_column(schema, r) for r in refs]})
+    if ambiguous:
+        out["ambiguous_terms"] = ambiguous
+    return out

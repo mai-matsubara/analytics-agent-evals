@@ -70,7 +70,7 @@ Text-to-SQL over a synthetic warehouse is the subject because its answers can be
 | Fixed workflow | Plain Python: interpret → context → SQL → guard → execute (bounded retries) → answer, with structured outputs | `agent.py`, [ADR-0002](docs/adr/0002-plain-python-agent-loop.md) |
 | ReAct loop | Hand-written tool-use loop with strict tool schemas, verified-SQL answers, limits of 8 model calls and 4 failed queries; `react_gated` puts the workflow's decision step in front | `react.py`, [ADR-0008](docs/adr/0008-workflow-vs-react.md) |
 | SQL guardrails | sqlglot checks (one query, no DDL/DML, allow-listed tables, no file or environment functions), timeout and row cap, on a locked-down in-memory DuckDB | `guard.py`, `warehouse.py`, [ADR-0006](docs/adr/0006-layered-sql-guardrails.md) |
-| MCP server | `ask`, `describe_context`, `run_sql` (guarded) over stdio, all read-only | `mcp_server.py` |
+| MCP server | `ask` (returns the definitions it used), `describe_context`, `run_sql` (guarded) over stdio, all read-only | `mcp_server.py` |
 | Models | Claude Haiku 5.5 and Claude Sonnet 5.5 through the Anthropic SDK, prompt caching, explicit effort | `llm.py`, [ADR-0004](docs/adr/0004-model-choice.md) |
 
 ### The traps in the data
@@ -128,6 +128,8 @@ claude mcp add analytics-agent-evals -- uv --directory /path/to/analytics-agent-
 ```
 
 Any MCP client that launches stdio servers works the same way (`uv --directory <repo> run aae-mcp`). `describe_context` and `run_sql` work without an API key; `ask` needs one.
+
+`ask` returns the answer with its SQL, a preview of the rows and `definitions_used`: the governed definitions behind the answer, copied from `context/` (each metric's description, formula, filters, date column and type, and unit; the resolved period; and, for a term such as *channel* that means different things in different tables, each meaning). A client model can show these next to the answer instead of guessing at definitions the context already settles; the server instructions say so.
 
 ### Traces
 
