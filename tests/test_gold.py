@@ -14,9 +14,17 @@ CASES = load_cases()
 ANSWER = answer_cases(CASES)
 
 
-def test_ten_cases_across_three_domains():
-    assert len(CASES) == 10
+def test_dev_set_covers_every_domain_and_behaviour():
+    assert len(CASES) >= 40
     assert {c.domain for c in CASES} == set(load_schema().domains)
+    assert {c.expected_behavior.value for c in CASES} == {
+        "answer",
+        "decline_immature",
+        "decline_out_of_range",
+        "clarify",
+    }
+    declines = [c for c in CASES if c.expected_behavior.value != "answer"]
+    assert all("should_not_answer" in c.tags for c in declines)
 
 
 def test_every_case_uses_the_same_as_of():

@@ -1,12 +1,17 @@
-"""Minimal eval runner: run cases through the agent, score, write JSONL.
+"""Eval runner: run cases through the live agent, score, classify, write JSONL.
 
-Phase 2 scope: exact behaviour match and value-based result comparison
-(``results.compare``) only. The failure taxonomy, held-out split, multi-run
-statistics and the CI gate arrive in Phase 3.
+- Cases come from any JSONL file (``--cases``); gold SQL resolves relative to it,
+  so a held-out set can live outside the repository.
+- The expected result is computed by executing the gold SQL on the same
+  warehouse at eval time (the pinned files in ``evals/expected/`` are a separate
+  drift check for the dev set).
+- ``--repeats N`` runs every case N times to expose non-determinism.
+- ``--split holdout`` redacts everything that would reveal the held-out set
+  (question, SQL, rows, answer, failure reason and hints); only ids, pass/fail,
+  failure category, tokens, latency and trace ids are written.
 
-Each case runs inside an ``aae.eval.case`` span; the agent's ``aae.ask`` trace is
-its child, and the JSONL row stores the ``trace_id`` so a failing row can be
-opened in Jaeger or Langfuse.
+Each case runs inside an ``aae.eval.case`` span; the agent's ``aae.ask`` span is
+its child, and every JSONL row stores the ``trace_id``.
 """
 
 from __future__ import annotations
@@ -15,17 +20,30 @@ import argparse
 import datetime as dt
 import json
 import subprocess
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
 from analytics_agent_evals import telemetry
 from analytics_agent_evals.agent import AnalyticsAgent
 from analytics_agent_evals.cases import REPO_ROOT, Case, ExpectedBehavior, load_cases
-from analytics_agent_evals.gold import load_expected
 from analytics_agent_evals.llm import Usage
-from analytics_agent_evals.results import ResultSet, compare
+from analytics_agent_evals.results import run_query
+from analytics_agent_evals.scoring import Score, score_result
 
 RUNS_DIR = REPO_ROOT / "reports" / "runs"
+_HOLDOUT_REDACT = (
+    "question",
+    "interpretation",
+    "sql",
+    "columns",
+    "rows",
+    "answer",
+    "attempt_errors",
+    "error",
+    "fail_reason",
+    "hints",
+)
 
 
 def _git_commit() -> str | None:
@@ -41,64 +59,118 @@ def _git_commit() -> str | None:
         return None
 
 
-def score(case: Case, decision: str, columns: list[str], rows: list[list[Any]]) -> tuple[bool, str]:
-    expected = case.expected_behavior.value
-    if decision != expected:
-        return False, f"behaviour: got {decision}, expected {expected}"
-    if case.expected_behavior is not ExpectedBehavior.ANSWER:
-        return True, ""
-    assert case.compare is not None
-    cmp = compare(
-        load_expected(case),
-        ResultSet(columns, [tuple(r) for r in rows]),
-        ordered=case.compare.ordered,
-        rel_tol=case.compare.float_rel_tol,
-    )
-    return cmp.match, cmp.reason
+def score(case: Case, decision: str, columns: list[str], rows: list[list[Any]], con=None):
+    """Convenience wrapper used by tests: (correct, reason)."""
+    expected = None
+    if case.expected_behavior is ExpectedBehavior.ANSWER:
+        assert con is not None, "answer cases need a connection to run the gold SQL"
+        expected = run_query(con, case.gold_sql_text())
+    s = score_result(case, {"decision": decision, "columns": columns, "rows": rows}, expected)
+    return s.correct, s.reason
 
 
-def run_eval(agent: AnalyticsAgent, cases: list[Case], run_id: str) -> list[dict[str, Any]]:
+def run_eval(
+    agent: AnalyticsAgent,
+    cases: list[Case],
+    run_id: str,
+    *,
+    split: str = "dev",
+    repeats: int = 1,
+) -> list[dict[str, Any]]:
     commit = _git_commit()
     rows: list[dict[str, Any]] = []
     for case in cases:
-        with telemetry.stage(
-            "aae.eval.case", **{"aae.case_id": case.id, "aae.run_id": run_id}
-        ) as span:
-            result = agent.ask(case.question, **{"aae.case_id": case.id})
-            correct, reason = score(case, result.decision, result.columns, result.rows)
-            span.set_attribute("aae.correct", correct)
-            if reason:
-                span.set_attribute("aae.fail_reason", reason)
-        rows.append(
-            {
+        gold_sql = expected = None
+        if case.expected_behavior is ExpectedBehavior.ANSWER:
+            gold_sql = case.gold_sql_text()
+            expected = run_query(agent.con, gold_sql)
+        for rep in range(repeats):
+            with telemetry.stage(
+                "aae.eval.case",
+                **{"aae.case_id": case.id, "aae.run_id": run_id, "aae.split": split},
+            ) as span:
+                result = agent.ask(case.question, **{"aae.case_id": case.id})
+                rd = result.to_dict()
+                s: Score = score_result(case, rd, expected, gold_sql)
+                span.set_attribute("aae.correct", s.correct)
+                if s.category:
+                    span.set_attribute("aae.fail_category", s.category)
+            row = {
                 "run_id": run_id,
+                "split": split,
                 "case_id": case.id,
+                "repeat": rep,
+                "domain": case.domain,
                 "expected_behavior": case.expected_behavior.value,
-                "correct": correct,
-                "fail_reason": reason or None,
+                "correct": s.correct,
+                "fail_category": s.category,
+                "fail_reason": s.reason or None,
+                "hints": s.hints,
+                "aligned": s.aligned,
                 "tags": case.tags,
                 "git_commit": commit,
-                **result.to_dict(),
-                "rows": result.rows[:50],
+                **rd,
+                "rows": rd["rows"][:50],
                 "cost_usd": result.usage.cost_usd(result.model or ""),
             }
-        )
+            if split == "holdout":
+                for k in _HOLDOUT_REDACT:
+                    row.pop(k, None)
+                row.pop("tags", None)
+            rows.append(row)
     return rows
 
 
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    if not rows:
+        return {"cases": 0}
     total = Usage()
     for r in rows:
         total += Usage(**r["usage"])
-    model = rows[0]["model"] if rows else ""
+    model = rows[0]["model"] or ""
+    by_case: dict[str, list[bool]] = defaultdict(list)
+    for r in rows:
+        by_case[r["case_id"]].append(r["correct"])
+
+    def acc(sub: list[dict[str, Any]]) -> float | None:
+        return round(sum(r["correct"] for r in sub) / len(sub), 4) if sub else None
+
+    latencies = sorted(r["latency_ms"] for r in rows)
     return {
-        "cases": len(rows),
-        "correct": sum(r["correct"] for r in rows),
-        "accuracy": (sum(r["correct"] for r in rows) / len(rows)) if rows else None,
+        "model": model,
+        "context_mode": rows[0]["context_mode"],
+        "split": rows[0].get("split"),
+        "cases": len(by_case),
+        "runs": len(rows),
+        "accuracy": acc(rows),
+        "always_correct": sum(all(v) for v in by_case.values()),
+        "flaky": sum(any(v) and not all(v) for v in by_case.values()),
+        "by_expected_behavior": {
+            b: acc([r for r in rows if r["expected_behavior"] == b])
+            for b in sorted({r["expected_behavior"] for r in rows})
+        },
+        "by_domain": {
+            d: acc([r for r in rows if r["domain"] == d])
+            for d in sorted({r["domain"] for r in rows})
+        },
+        "fail_categories": dict(Counter(r["fail_category"] for r in rows if r["fail_category"])),
+        "aligned_passes": sum(1 for r in rows if r.get("aligned")),
         "usage": total.__dict__,
-        "est_cost_usd": total.cost_usd(model),
-        "p50_latency_ms": sorted(r["latency_ms"] for r in rows)[len(rows) // 2] if rows else None,
+        "est_cost_usd": round(total.cost_usd(model) or 0.0, 4),
+        "p50_latency_ms": latencies[len(latencies) // 2],
+        "p95_latency_ms": latencies[min(len(latencies) - 1, int(len(latencies) * 0.95))],
     }
+
+
+def write_jsonl(rows: list[dict[str, Any]], out: Path) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w") as f:
+        f.writelines(json.dumps(r, default=str) + "\n" for r in rows)
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    with open(path) as f:
+        return [json.loads(line) for line in f if line.strip()]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -108,7 +180,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--model", default=None, help="default: AAE_MODEL or claude-sonnet-5-5")
     p.add_argument("--context-mode", choices=["schema_only", "full"], default="full")
     p.add_argument("--cases", type=Path, default=REPO_ROOT / "evals" / "cases" / "dev.jsonl")
+    p.add_argument("--split", choices=["dev", "holdout"], default="dev")
     p.add_argument("--ids", nargs="*", help="only these case ids")
+    p.add_argument("--repeats", type=int, default=1)
     p.add_argument("--out", type=Path, default=None)
     args = p.parse_args(argv)
 
@@ -117,17 +191,17 @@ def main(argv: list[str] | None = None) -> None:
     if args.ids:
         cases = [c for c in cases if c.id in set(args.ids)]
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
-    run_id = f"{stamp}-{agent.llm.model}-{args.context_mode}"
-    rows = run_eval(agent, cases, run_id)
+    run_id = f"{stamp}-{agent.llm.model}-{args.context_mode}-{args.split}"
+    rows = run_eval(agent, cases, run_id, split=args.split, repeats=args.repeats)
     telemetry.flush()
 
     out = args.out or RUNS_DIR / f"{run_id}.jsonl"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out, "w") as f:
-        f.writelines(json.dumps(r, default=str) + "\n" for r in rows)
-    for r in rows:
-        mark = "PASS" if r["correct"] else "FAIL"
-        print(f"{mark} {r['case_id']} {r['fail_reason'] or ''}")
+    write_jsonl(rows, out)
+    if args.split != "holdout":
+        for r in rows:
+            mark = "PASS" if r["correct"] else "FAIL"
+            detail = f"{r['fail_category']}: {r['fail_reason']}" if r["fail_category"] else ""
+            print(f"{mark} {r['case_id']} {detail} {' '.join(r['hints'])}".rstrip())
     print(json.dumps(summarize(rows), indent=2))
     print(f"wrote {out}")
 

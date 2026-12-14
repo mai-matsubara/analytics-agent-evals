@@ -10,3 +10,4 @@ One file per decision that shaped the project. Format: `0000-template.md`.
 | [0004](0004-model-choice.md) | Sonnet 5.5 as the main configuration, Haiku 5.5 as the comparison and inner-loop model | Accepted |
 | [0005](0005-opentelemetry-tracing.md) | OpenTelemetry tracing from Phase 2 (one trace per question, GenAI attributes, pluggable OTLP exporter) | Accepted |
 | [0006](0006-layered-sql-guardrails.md) | Layered SQL guardrails: locked connection, sqlglot policy, bounded execution | Accepted |
+| [0007](0007-scoring-taxonomy-gate-holdout.md) | Lenient-but-visible result comparison, a 7-category failure taxonomy, a baseline-relative regression gate, and a held-out set kept outside the repo | Accepted |

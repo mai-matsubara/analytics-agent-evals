@@ -1,19 +1,25 @@
 """Normalize SQL results and compare them by value, not by SQL text.
 
-Phase 1 rules (deliberately strict; relaxed rules such as column re-alignment
-arrive with the scorer in Phase 3 and will be documented in an ADR):
+Rules (ADR-0007):
 
-- Column *names* are ignored; column *count and order* must match.
+- Column *names* are ignored. Columns are matched by value: the actual result
+  may order its columns differently and may carry up to ``MAX_EXTRA_COLUMNS``
+  extra columns, as long as some choice of its columns reproduces the expected
+  result exactly. Row count must match.
 - Row order matters only when ``ordered`` is true; otherwise rows are sorted
   canonically before comparison.
 - Numbers compare with a relative tolerance; ints and floats are interchangeable.
-- NULL equals NULL. Dates and timestamps compare by ISO string.
+  Ratios are not rescaled: 0.25 and 25 (percent) are different answers.
+- NULL equals NULL. Dates compare by ISO string; a timestamp at midnight is
+  treated as its date, and a month label ``YYYY-MM`` equals ``YYYY-MM-01``.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import math
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -21,6 +27,10 @@ from typing import Any
 import duckdb
 
 Value = str | float | bool | None
+
+MAX_EXTRA_COLUMNS = 3
+MAX_PROJECTIONS = 5_000
+_MONTH = re.compile(r"^\d{4}-\d{2}$")
 
 
 @dataclass(frozen=True)
@@ -44,6 +54,7 @@ class ResultSet:
 class Comparison:
     match: bool
     reason: str = ""
+    projection: tuple[int, ...] | None = None  # actual column indexes used, if not 1:1
 
 
 def normalize_value(v: Any) -> Value:
@@ -52,7 +63,11 @@ def normalize_value(v: Any) -> Value:
     if isinstance(v, (int, float, Decimal)):
         f = float(v)
         return None if math.isnan(f) else f
-    if isinstance(v, (dt.date, dt.datetime)):
+    if isinstance(v, dt.datetime):
+        if v.time() == dt.time(0) and v.tzinfo is None:
+            return v.date().isoformat()
+        return v.isoformat()
+    if isinstance(v, dt.date):
         return v.isoformat()
     return str(v)
 
@@ -75,11 +90,50 @@ def _sort_key(row: tuple[Value, ...]) -> tuple:
 def _values_equal(a: Value, b: Value, rel_tol: float) -> bool:
     if isinstance(a, float) and isinstance(b, float):
         return math.isclose(a, b, rel_tol=rel_tol, abs_tol=1e-9)
+    if isinstance(a, str) and isinstance(b, str) and a != b:
+        if _MONTH.match(a):
+            return b == f"{a}-01"
+        if _MONTH.match(b):
+            return a == f"{b}-01"
     return a == b
 
 
+def _canonical_month(v: Value) -> Value:
+    return f"{v}-01" if isinstance(v, str) and _MONTH.match(v) else v
+
+
 def compare(
-    expected: ResultSet, actual: ResultSet, *, ordered: bool = False, rel_tol: float = 1e-6
+    expected: ResultSet,
+    actual: ResultSet,
+    *,
+    ordered: bool = False,
+    rel_tol: float = 1e-6,
+    align_columns: bool = True,
+) -> Comparison:
+    """Strict positional comparison first; then, if allowed, value-based column alignment."""
+    strict = _compare_positional(expected, actual, ordered=ordered, rel_tol=rel_tol)
+    if strict.match or not align_columns:
+        return strict
+    n_exp, n_act = len(expected.columns), len(actual.columns)
+    if n_act < n_exp or n_act - n_exp > MAX_EXTRA_COLUMNS:
+        return strict
+    if len(expected.rows) != len(actual.rows):
+        return strict
+    for i, cols in enumerate(itertools.permutations(range(n_act), n_exp)):
+        if i >= MAX_PROJECTIONS:
+            break
+        if cols == tuple(range(n_exp)) and n_act == n_exp:
+            continue  # already tried as the strict comparison
+        projected = ResultSet(
+            [actual.columns[c] for c in cols], [tuple(r[c] for c in cols) for r in actual.rows]
+        )
+        if _compare_positional(expected, projected, ordered=ordered, rel_tol=rel_tol).match:
+            return Comparison(True, "matched after column alignment", projection=cols)
+    return strict
+
+
+def _compare_positional(
+    expected: ResultSet, actual: ResultSet, *, ordered: bool, rel_tol: float
 ) -> Comparison:
     if len(expected.columns) != len(actual.columns):
         return Comparison(
@@ -87,7 +141,8 @@ def compare(
         )
     if len(expected.rows) != len(actual.rows):
         return Comparison(False, f"row count {len(actual.rows)} != expected {len(expected.rows)}")
-    exp_rows, act_rows = expected.rows, actual.rows
+    exp_rows = [tuple(_canonical_month(v) for v in r) for r in expected.rows]
+    act_rows = [tuple(_canonical_month(v) for v in r) for r in actual.rows]
     if not ordered:
         exp_rows, act_rows = sorted(exp_rows, key=_sort_key), sorted(act_rows, key=_sort_key)
     for i, (er, ar) in enumerate(zip(exp_rows, act_rows)):

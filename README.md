@@ -2,7 +2,7 @@
 
 An evaluation-first analytics agent over structured business data. The agent answers questions like *"What was our return rate last month?"* against a warehouse; the harness around it measures whether the answer is **actually right**, by executing SQL and comparing results, and blocks regressions in CI.
 
-> **Status: Phase 2 of 5.** The synthetic warehouse, metric context, 10 gold cases, the agent loop, SQL guardrails, the MCP server and OpenTelemetry tracing are built and tested offline. The full scorer, more cases and the CI gate come next (see [Roadmap](#roadmap)). No accuracy numbers are reported yet because nothing has been measured yet.
+> **Status: Phase 3 of 5, offline parts done.** The synthetic warehouse, metric context, 41 dev cases, the agent loop, SQL guardrails, the MCP server, OpenTelemetry tracing, the scorer with a failure taxonomy and the regression gate are built and tested offline. The live baseline vs. full-context comparison is next (see [Roadmap](#roadmap)). No accuracy numbers are reported yet because nothing has been measured yet.
 
 ## Why
 
@@ -22,7 +22,7 @@ This project treats those as the core problem: define the metrics precisely, pin
 |---|---|---|
 | Synthetic warehouse | `src/analytics_agent_evals/datagen.py` | Seeded generator for 9 tables in 3 domains (sales & returns, inventory, marketing), ~33k orders, `as_of` 2026-11-30, with planted traps ([ADR-0001](docs/adr/0001-synthetic-data.md)) |
 | Semantic context | `context/schema.yaml`, `context/metrics.yaml` | Table grain, column meanings, joins, and 9 metric definitions with filters, date columns and maturity rules |
-| Eval cases | `evals/cases/dev.jsonl` | 10 questions with resolved time windows and expected behaviour (`answer` or `decline_immature`) |
+| Eval cases | `evals/cases/dev.jsonl` | 41 questions with resolved time windows and expected behaviour (`answer`, `decline_immature`, `decline_out_of_range`, `clarify`); format in [`evals/README.md`](evals/README.md) |
 | Gold SQL + pinned results | `evals/gold_sql/`, `evals/expected/` | Reference queries and their results, plus a data fingerprint |
 | Result comparison | `src/analytics_agent_evals/results.py` | Normalizes and compares result sets by value ([ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md)) |
 | Locked-down warehouse | `src/analytics_agent_evals/warehouse.py` | In-memory DuckDB with external access disabled and configuration locked |
@@ -38,6 +38,16 @@ This project treats those as the core problem: define the metrics precisely, pin
 | MCP server | `src/analytics_agent_evals/mcp_server.py` | `ask`, `describe_context`, `run_sql` (guarded) over stdio; all tools marked read-only |
 | Tracing | `src/analytics_agent_evals/telemetry.py` | One trace per question, one span per stage; SDK spans carry GenAI token usage ([ADR-0005](docs/adr/0005-opentelemetry-tracing.md)) |
 | Eval runner | `src/analytics_agent_evals/evaluate.py` | Runs cases through the live agent, scores behaviour and results, writes JSONL rows with `trace_id`, model, context and prompt versions |
+
+### Scoring, taxonomy, gate (Phase 3)
+
+| Piece | Where | What it does |
+|---|---|---|
+| Scorer | `src/analytics_agent_evals/scoring.py`, `results.py` | Behaviour match, then value-based result comparison with bounded column alignment; 7 failure categories plus SQL-diff hints ([ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md)) |
+| Any case file | `aae-eval --cases <file>` | Gold SQL resolves relative to the case file, so a held-out set can live outside the repo; `--split holdout` redacts content from the output |
+| Repeats | `aae-eval --repeats N` | Runs each case N times; the summary reports always-correct and flaky cases |
+| Regression gate | `aae-gate baseline.jsonl candidate.jsonl` | Fails on safety regressions, new failures or an accuracy drop |
+| Comparison report | `aae-report A.jsonl B.jsonl` | Markdown table: accuracy by behaviour, domain and failure category, tokens, cost, latency, per-case results |
 
 ### The traps
 
@@ -121,6 +131,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 - [ADR-0004](docs/adr/0004-model-choice.md) Model choice and eval budget
 - [ADR-0005](docs/adr/0005-opentelemetry-tracing.md) OpenTelemetry tracing from Phase 2
 - [ADR-0006](docs/adr/0006-layered-sql-guardrails.md) Layered SQL guardrails
+- [ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md) Scoring rules, failure taxonomy, regression gate, held-out split
 
 ## Roadmap
 
@@ -128,14 +139,15 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 |---|---|---|
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
 | 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
-| 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | next |
+| 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **in progress** (offline parts done; live comparison pending) |
 | 4 | Two-stage eval (domain routing, then answer), versioned results report | planned |
 | 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
 ## Limitations
 
 - All data is synthetic. Absolute values are meaningless outside this repo.
-- Result comparison requires the same column count and order as the gold result; the agent is told to return exactly the needed columns. Relaxed alignment comes with the Phase 3 scorer.
+- Result comparison aligns columns by value and allows up to 3 extra columns; it does not rescale percentages to fractions, so ratio questions state the unit.
+- Gate thresholds are provisional until repeated live runs measure run-to-run noise.
 - Not measured yet: agent accuracy, latency, token cost. They will be reported only once measured.
 
 ## License

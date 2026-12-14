@@ -1,0 +1,32 @@
+{
+  "columns": [
+    "category",
+    "units_sold"
+  ],
+  "rows": [
+    [
+      "Apparel",
+      1093.0
+    ],
+    [
+      "Beauty",
+      1150.0
+    ],
+    [
+      "Electronics",
+      934.0
+    ],
+    [
+      "Home",
+      1156.0
+    ],
+    [
+      "Sports",
+      878.0
+    ],
+    [
+      "Toys",
+      581.0
+    ]
+  ]
+}

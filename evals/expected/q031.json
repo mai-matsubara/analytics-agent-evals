@@ -1,0 +1,12 @@
+{
+  "columns": [
+    "warehouse_code",
+    "stockout_product_days"
+  ],
+  "rows": [
+    [
+      "WH-NA1",
+      1796.0
+    ]
+  ]
+}

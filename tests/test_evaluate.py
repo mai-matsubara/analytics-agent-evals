@@ -24,6 +24,7 @@ def test_run_eval_rows_link_to_traces(con, spans):
 
     assert [r["correct"] for r in rows] == [True, False]
     assert "behaviour" in rows[1]["fail_reason"]
+    assert rows[1]["fail_category"] == "missed_decline"
     finished = spans.get_finished_spans()
     case_spans = [s for s in finished if s.name == "aae.eval.case"]
     ask_spans = [s for s in finished if s.name == "aae.ask"]
@@ -34,7 +35,8 @@ def test_run_eval_rows_link_to_traces(con, spans):
         assert row["context_version"] and row["prompt_version"]
 
     s = summarize(rows)
-    assert s["cases"] == 2 and s["correct"] == 1 and s["accuracy"] == 0.5
+    assert s["cases"] == 2 and s["accuracy"] == 0.5 and s["always_correct"] == 1
+    assert s["fail_categories"] == {"missed_decline": 1}
 
 
 def test_wrong_numbers_fail(con):
@@ -43,3 +45,28 @@ def test_wrong_numbers_fail(con):
     agent = AnalyticsAgent(ScriptedLLM(script), con, load_schema(), load_metrics())
     (row,) = run_eval(agent, [q001], run_id="t")
     assert row["correct"] is False and "got 1.0" in row["fail_reason"]
+    assert row["fail_category"] == "wrong_values"
+    assert "missing_test_customer_filter" in row["hints"]
+
+
+def test_repeats_and_flaky_count(con):
+    q010 = CASES["q010"]
+    script = [interp(decision="decline_immature")]
+    script += [interp(decision="answer"), SqlDraft(sql="SELECT 0.1", assumptions=[])]
+    script += [FinalAnswer(answer="10%")]
+    agent = AnalyticsAgent(ScriptedLLM(script), con, load_schema(), load_metrics())
+    rows = run_eval(agent, [q010], run_id="t", repeats=2)
+    assert [r["repeat"] for r in rows] == [0, 1]
+    s = summarize(rows)
+    assert s["cases"] == 1 and s["runs"] == 2 and s["flaky"] == 1
+
+
+def test_holdout_split_redacts_content(con):
+    q001 = CASES["q001"]
+    script = [interp(), SqlDraft(sql="SELECT 1.0 AS x", assumptions=[]), FinalAnswer(answer="1")]
+    agent = AnalyticsAgent(ScriptedLLM(script), con, load_schema(), load_metrics())
+    (row,) = run_eval(agent, [q001], run_id="t", split="holdout")
+    for key in ("question", "sql", "rows", "columns", "answer", "fail_reason", "hints", "tags"):
+        assert key not in row
+    assert row["correct"] is False and row["fail_category"] == "wrong_values"
+    assert row["trace_id"] and row["usage"]

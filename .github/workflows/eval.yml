@@ -1,0 +1,39 @@
+name: live-eval
+
+# Manual only: calls the Claude API (costs money) and needs the ANTHROPIC_API_KEY
+# repository secret. The offline workflow (ci.yml) runs on every push.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model id
+        default: claude-haiku-5-5
+      context_mode:
+        description: schema_only or full
+        default: full
+      repeats:
+        description: Runs per case
+        default: "1"
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Run eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: >
+          uv run aae-eval --model "${{ inputs.model }}" --context-mode "${{ inputs.context_mode }}"
+          --repeats "${{ inputs.repeats }}" --out run.jsonl
+      - name: Regression gate
+        run: |
+          uv run aae-gate "reports/baselines/${{ inputs.model }}-${{ inputs.context_mode }}.jsonl" run.jsonl | tee gate.md
+          cat gate.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-run
+          path: run.jsonl

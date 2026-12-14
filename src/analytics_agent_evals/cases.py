@@ -1,4 +1,14 @@
-"""Evaluation case schema and loader (``evals/cases/*.jsonl``)."""
+"""Evaluation case schema and loader.
+
+A case file is JSONL, one case per line. ``gold_sql`` is a path relative to the
+directory of the case file, so a case set can live anywhere (for example a
+held-out set kept outside this repository) together with its own gold SQL:
+
+    holdout/holdout.jsonl        {"id": "h001", ..., "gold_sql": "gold_sql/h001.sql"}
+    holdout/gold_sql/h001.sql
+
+The dev set uses ``../gold_sql/q001.sql`` from ``evals/cases/dev.jsonl``.
+"""
 
 from __future__ import annotations
 
@@ -7,11 +17,10 @@ import json
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, PrivateAttr, model_validator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CASES_DIR = REPO_ROOT / "evals" / "cases"
-GOLD_SQL_DIR = REPO_ROOT / "evals" / "gold_sql"
 
 
 class ExpectedBehavior(StrEnum):
@@ -42,6 +51,8 @@ class Case(BaseModel):
     compare: CompareSpec | None = None
     tags: list[str] = []
 
+    _base_dir: Path = PrivateAttr(default=CASES_DIR)
+
     @model_validator(mode="after")
     def _gold_iff_answer(self) -> Case:
         is_answer = self.expected_behavior is ExpectedBehavior.ANSWER
@@ -58,10 +69,16 @@ class Case(BaseModel):
     def gold_sql_text(self) -> str:
         if self.gold_sql is None:
             raise ValueError(f"{self.id} has no gold SQL")
-        return (GOLD_SQL_DIR / self.gold_sql).read_text()
+        return self.gold_sql_path().read_text()
+
+    def gold_sql_path(self) -> Path:
+        if self.gold_sql is None:
+            raise ValueError(f"{self.id} has no gold SQL")
+        return (self._base_dir / self.gold_sql).resolve()
 
 
 def load_cases(path: Path = CASES_DIR / "dev.jsonl") -> list[Case]:
+    path = Path(path).expanduser()
     cases = []
     with open(path) as f:
         for line_no, line in enumerate(f, 1):
@@ -69,7 +86,9 @@ def load_cases(path: Path = CASES_DIR / "dev.jsonl") -> list[Case]:
             if not line:
                 continue
             try:
-                cases.append(Case.model_validate(json.loads(line)))
+                case = Case.model_validate(json.loads(line))
+                case._base_dir = path.parent.resolve()
+                cases.append(case)
             except Exception as e:  # surface the line number with the validation error
                 raise ValueError(f"{path}:{line_no}: {e}") from e
     ids = [c.id for c in cases]

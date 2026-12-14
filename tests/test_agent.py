@@ -52,7 +52,7 @@ def test_happy_path_scores_correct_and_traces_every_stage(con, spans):
     r = agent.ask(CASES["q001"].question)
 
     assert r.decision == "answer" and r.attempts == 1 and r.error is None
-    assert score(CASES["q001"], r.decision, r.columns, r.rows) == (True, "")
+    assert score(CASES["q001"], r.decision, r.columns, r.rows, con) == (True, "")
     assert r.usage.input_tokens == 300  # 3 scripted calls x 100
 
     finished = spans.get_finished_spans()
