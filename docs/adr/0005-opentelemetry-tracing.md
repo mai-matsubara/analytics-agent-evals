@@ -1,6 +1,6 @@
 # ADR-0005: OpenTelemetry tracing from Phase 2
 
-- **Status**: Accepted (implementation lands in Phase 2)
+- **Status**: Accepted (implemented in Phase 2)
 - **Date**: 2026-12-13
 
 ## Context
@@ -30,3 +30,9 @@ Instrument the agent and the eval runner with OpenTelemetry from the first agent
 - Each failed case can be opened as a trace showing which stage went wrong and what it cost in tokens and time.
 - Adds the OpenTelemetry SDK as a dependency and a small amount of span plumbing in every stage.
 - Revisit if span overhead becomes visible in latency measurements, or if the GenAI semantic conventions change incompatibly.
+
+## Implementation notes (Phase 2)
+
+- Model-call spans come from the Anthropic SDK itself: each request emits `anthropic.messages.create` with `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens` / `output_tokens` and cache read/write counts, nested under the current stage span. We do not duplicate those attributes; the `aae.ask` root span carries totals as `aae.usage.*`.
+- The MCP SDK emits `tools/call <tool>` spans; the agent's spans nest under them when a question arrives over MCP.
+- The SDK records prompts and responses only if `ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=content` is set. It is off by default; our own spans record the generated SQL (`aae.sql`), which contains no personal data here.

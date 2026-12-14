@@ -1,6 +1,7 @@
 import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from analytics_agent_evals import datagen
+from analytics_agent_evals import datagen, telemetry
 from analytics_agent_evals.warehouse import connect
 
 
@@ -22,3 +23,18 @@ def scalar(con):
         return con.execute(sql).fetchone()[0]
 
     return _scalar
+
+
+_EXPORTER = InMemorySpanExporter()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _tracing():
+    telemetry.use_exporter(_EXPORTER)
+
+
+@pytest.fixture
+def spans():
+    """Spans finished during the test, oldest first."""
+    _EXPORTER.clear()
+    yield _EXPORTER

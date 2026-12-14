@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 from pathlib import Path
 
 import duckdb
@@ -145,3 +146,78 @@ def validate(schema: Schema, metrics: Metrics, con: duckdb.DuckDBPyConnection) -
             if f not in metrics.common_filters:
                 problems.append(f"metric {mname}: unknown filter {f}")
     return problems
+
+
+# --- rendering for prompts ------------------------------------------------------
+# Rendering is deterministic (stable ordering, no timestamps) so the rendered text
+# can sit in a cached prompt prefix.
+
+
+def context_version() -> str:
+    """Content hash of every file under context/ (changes iff the context changes)."""
+    h = hashlib.sha256()
+    for path in sorted(CONTEXT_DIR.glob("*.yaml")):
+        h.update(path.name.encode())
+        h.update(path.read_bytes())
+    return h.hexdigest()[:12]
+
+
+def render_schema_only(schema: Schema) -> str:
+    """Baseline: table and column names with types. No descriptions, no metrics."""
+    lines = ["# Tables"]
+    for tname in sorted(schema.tables):
+        cols = ", ".join(f"{c} {col.type}" for c, col in schema.tables[tname].columns.items())
+        lines.append(f"- {tname}({cols})")
+    return "\n".join(lines)
+
+
+def render_domains(schema: Schema) -> str:
+    lines = ["# Domains"]
+    for dname in sorted(schema.domains):
+        d = schema.domains[dname]
+        lines.append(f"- {dname}: {d.description} Tables: {', '.join(d.tables)}.")
+    return "\n".join(lines)
+
+
+def render_full(schema: Schema, metrics: Metrics, domain: str | None = None) -> str:
+    """Full context, optionally narrowed to one domain's tables and metrics."""
+    if domain and domain in schema.domains:
+        tables = set(schema.domains[domain].tables)
+        metric_names = sorted(m for m, v in metrics.metrics.items() if v.domain == domain)
+    else:
+        tables = set(schema.tables)
+        metric_names = sorted(metrics.metrics)
+
+    out = [render_domains(schema), "", "# Tables (grain, columns)"]
+    for tname in sorted(tables):
+        t = schema.tables[tname]
+        out.append(f"## {tname} -- {t.grain}; primary key ({', '.join(t.primary_key)})")
+        for cname, col in t.columns.items():
+            out.append(f"- {cname} {col.type}: {col.description}")
+    out += ["", "# Joins"]
+    for j in schema.joins:
+        lt, rt = j.left.split(".")[0], j.right.split(".")[0]
+        if lt in tables and rt in tables:
+            out.append(f"- {j.left} = {j.right} ({j.cardinality})")
+    out += ["", "# Filters that every metric applies unless stated otherwise"]
+    for fname in sorted(metrics.common_filters):
+        f = metrics.common_filters[fname]
+        out.append(f"- {fname}: {f.description} SQL: {f.sql}")
+    out += ["", "# Relative time (always resolve against as_of, never the wall clock)"]
+    for k in sorted(metrics.relative_time):
+        out.append(f"- {k}: {metrics.relative_time[k]}")
+    out += ["", "# Metrics"]
+    for mname in metric_names:
+        m = metrics.metrics[mname]
+        out.append(f"## {mname} ({m.unit}) -- {m.description.strip()}")
+        out.append(f"- formula: {m.formula}")
+        out.append(f"- date column: {m.date_column}")
+        out.append(f"- filters: {', '.join(m.filters) or 'none'}")
+        if m.maturity_days:
+            out.append(
+                f"- maturity: a cohort is final only if its last date is at least "
+                f"{m.maturity_days} days before as_of"
+            )
+        for c in m.caveats:
+            out.append(f"- caveat: {c}")
+    return "\n".join(out)

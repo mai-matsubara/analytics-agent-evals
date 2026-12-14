@@ -2,7 +2,7 @@
 
 An evaluation-first analytics agent over structured business data. The agent answers questions like *"What was our return rate last month?"* against a warehouse; the harness around it measures whether the answer is **actually right**, by executing SQL and comparing results, and blocks regressions in CI.
 
-> **Status: Phase 1 of 5.** The synthetic warehouse, the metric context, and the first 10 evaluation cases with gold SQL are done and tested. The agent itself, the MCP server, and the scorer come next (see [Roadmap](#roadmap)). No accuracy numbers are reported yet because nothing has been measured yet.
+> **Status: Phase 2 of 5.** The synthetic warehouse, metric context, 10 gold cases, the agent loop, SQL guardrails, the MCP server and OpenTelemetry tracing are built and tested offline. The full scorer, more cases and the CI gate come next (see [Roadmap](#roadmap)). No accuracy numbers are reported yet because nothing has been measured yet.
 
 ## Why
 
@@ -14,7 +14,9 @@ Text-to-SQL demos usually stop at "the query ran". Teams that put an analytics a
 
 This project treats those as the core problem: define the metrics precisely, pin every question to a fixed point in time, score by executed results, and make the score a CI gate.
 
-## What is here (Phase 1)
+## What is here
+
+### Data and evaluation (Phase 1)
 
 | Piece | Where | What it does |
 |---|---|---|
@@ -24,6 +26,18 @@ This project treats those as the core problem: define the metrics precisely, pin
 | Gold SQL + pinned results | `evals/gold_sql/`, `evals/expected/` | Reference queries and their results, plus a data fingerprint |
 | Result comparison | `src/analytics_agent_evals/results.py` | Normalizes and compares result sets by value ([ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md)) |
 | Locked-down warehouse | `src/analytics_agent_evals/warehouse.py` | In-memory DuckDB with external access disabled and configuration locked |
+
+### Agent, guardrails, MCP, tracing (Phase 2)
+
+| Piece | Where | What it does |
+|---|---|---|
+| Agent loop | `src/analytics_agent_evals/agent.py` | Plain Python: interpret → retrieve context → generate SQL → guard → execute (bounded retries with the error fed back) → answer. Structured outputs via Pydantic ([ADR-0002](docs/adr/0002-plain-python-agent-loop.md)) |
+| Context modes | same | `schema_only` baseline (names and types) vs. `full` (descriptions, joins, filters, metric definitions, maturity rules, narrowed to the interpreted domain) |
+| SQL guardrails | `src/analytics_agent_evals/guard.py` | sqlglot AST checks (one query, no DDL/DML/commands, allow-listed tables, no file/env functions), timeout and row cap; the locked connection underneath ([ADR-0006](docs/adr/0006-layered-sql-guardrails.md)) |
+| Model adapter | `src/analytics_agent_evals/llm.py` | Anthropic SDK structured outputs, cached system prompt, explicit effort; a scripted model for offline tests |
+| MCP server | `src/analytics_agent_evals/mcp_server.py` | `ask`, `describe_context`, `run_sql` (guarded) over stdio; all tools marked read-only |
+| Tracing | `src/analytics_agent_evals/telemetry.py` | One trace per question, one span per stage; SDK spans carry GenAI token usage ([ADR-0005](docs/adr/0005-opentelemetry-tracing.md)) |
+| Eval runner | `src/analytics_agent_evals/evaluate.py` | Runs cases through the live agent, scores behaviour and results, writes JSONL rows with `trace_id`, model, context and prompt versions |
 
 ### The traps
 
@@ -56,7 +70,7 @@ The data is built so that plausible-looking SQL gives the wrong number. Tests as
 
 ## Quickstart
 
-Requires [uv](https://docs.astral.sh/uv/). No API key needed for anything in Phase 1. From Phase 2, live agent runs read `ANTHROPIC_API_KEY` from a local `.env` (git-ignored); tests never call the API.
+Requires [uv](https://docs.astral.sh/uv/). Tests and everything below except the live agent run offline with no API key.
 
 ```bash
 uv sync
@@ -71,6 +85,34 @@ After an intentional change to the generator or a gold query:
 uv run aae-gold --update     # re-pin evals/expected/, then review the diff
 ```
 
+### Live agent (needs a Claude API key)
+
+```bash
+cp .env.example .env         # put ANTHROPIC_API_KEY in .env
+uv run aae-eval --context-mode schema_only --model claude-haiku-5-5   # baseline
+uv run aae-eval --context-mode full                                   # Sonnet 5.5, full context
+```
+
+Each run writes `reports/runs/<run_id>.jsonl` (one row per case, with `trace_id`) and prints accuracy, tokens and an estimated cost.
+
+### MCP server
+
+```bash
+claude mcp add analytics-agent-evals -- uv --directory /path/to/analytics-agent-evals run aae-mcp
+```
+
+Any MCP client that launches stdio servers works the same way (`uv --directory <repo> run aae-mcp`). `describe_context` and `run_sql` work without an API key; `ask` needs one.
+
+### Traces
+
+```bash
+docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one
+AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run aae-eval --ids q001
+# open http://localhost:16686
+```
+
+`AAE_TRACE_EXPORTER=console` prints spans to stderr instead. Langfuse works through the same OTLP settings (see `.env.example`).
+
 ## Design decisions
 
 - [ADR-0001](docs/adr/0001-synthetic-data.md) Synthetic warehouse with planted traps
@@ -78,21 +120,22 @@ uv run aae-gold --update     # re-pin evals/expected/, then review the diff
 - [ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md) Execution-based scoring against a fixed `as_of` date
 - [ADR-0004](docs/adr/0004-model-choice.md) Model choice and eval budget
 - [ADR-0005](docs/adr/0005-opentelemetry-tracing.md) OpenTelemetry tracing from Phase 2
+- [ADR-0006](docs/adr/0006-layered-sql-guardrails.md) Layered SQL guardrails
 
 ## Roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
-| 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | next |
-| 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | planned |
+| 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
+| 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | next |
 | 4 | Two-stage eval (domain routing, then answer), versioned results report | planned |
 | 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
 ## Limitations
 
 - All data is synthetic. Absolute values are meaningless outside this repo.
-- Phase 1 comparison requires the same column count and order as the gold result; relaxed alignment comes with the Phase 3 scorer.
+- Result comparison requires the same column count and order as the gold result; the agent is told to return exactly the needed columns. Relaxed alignment comes with the Phase 3 scorer.
 - Not measured yet: agent accuracy, latency, token cost. They will be reported only once measured.
 
 ## License

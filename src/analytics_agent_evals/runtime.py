@@ -1,0 +1,49 @@
+"""Wire an agent from the environment (.env, data dir, tracing, model)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from analytics_agent_evals import datagen, telemetry
+from analytics_agent_evals.agent import AgentConfig, AnalyticsAgent, ContextMode
+from analytics_agent_evals.context import load_metrics, load_schema
+from analytics_agent_evals.llm import LLM, AnthropicLLM
+from analytics_agent_evals.warehouse import connect
+
+DEFAULT_MODEL = "claude-sonnet-5-5"
+
+
+def ensure_data(data_dir: Path) -> Path:
+    if not (data_dir / "orders.parquet").exists():
+        datagen.write(datagen.generate(), data_dir)
+    return data_dir
+
+
+def build_agent(
+    *,
+    model: str | None = None,
+    context_mode: str | None = None,
+    data_dir: Path | None = None,
+    llm: LLM | None = None,
+    refusal_fallback: bool = False,
+) -> AnalyticsAgent:
+    load_dotenv()  # ANTHROPIC_API_KEY and AAE_* / OTEL_* settings from a local .env
+    telemetry.setup_tracing()
+    data_dir = ensure_data(Path(data_dir or os.environ.get("AAE_DATA_DIR", "data/warehouse")))
+    mode = ContextMode(context_mode or os.environ.get("AAE_CONTEXT_MODE", "full"))
+    if llm is None:
+        if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+            raise RuntimeError(
+                "No Claude API credentials. Put ANTHROPIC_API_KEY in .env (see .env.example)."
+            )
+        llm = AnthropicLLM(
+            model or os.environ.get("AAE_MODEL", DEFAULT_MODEL),
+            effort=os.environ.get("AAE_EFFORT", "medium"),
+            refusal_fallback=refusal_fallback,
+        )
+    return AnalyticsAgent(
+        llm, connect(data_dir), load_schema(), load_metrics(), AgentConfig(context_mode=mode)
+    )
