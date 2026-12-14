@@ -36,6 +36,8 @@ class CompareSpec(BaseModel):
     ordered: bool = False
     key_columns: list[str] = []
     float_rel_tol: float = 1e-6
+    # Answer-level score (ADR-0009): relative tolerance for numbers in the answer text.
+    answer_rel_tol: float | None = None
 
 
 class Case(BaseModel):

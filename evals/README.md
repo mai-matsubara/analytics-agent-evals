@@ -41,6 +41,7 @@ Ambiguities that the metric definitions resolve are **not** `clarify`: "return r
 - Row count must match. Row order matters only when `ordered` is true.
 - Numbers compare with `float_rel_tol`; ints and floats are interchangeable. NULL equals NULL.
 - Dates compare as ISO strings; a midnight timestamp reads as its date; `2026-10` equals `2026-10-01`.
+- `answer_rel_tol` (optional): relative tolerance for numbers in the answer text in the answer-level score (default 0.0025, [ADR-0009](../docs/adr/0009-strict-and-answer-level-scores.md)).
 
 ## Running a set from another folder
 
@@ -49,7 +50,7 @@ uv run aae-eval --cases ~/path/to/holdout.jsonl --split holdout --model claude-s
 uv run aae-eval --cases ~/path/to/holdout.jsonl --split holdout --model claude-sonnet-5-5 --agent react
 ```
 
-With `--split holdout` the output keeps ids, pass/fail, failure category, tokens, latency and trace ids, and drops question text, SQL, result rows, answers, failure reasons, hints and the ReAct tool sequence (tool call counts are kept). Expected results are computed by running each case's gold SQL at eval time, so no pinned result files are needed.
+With `--split holdout` the output keeps ids, pass/fail, failure category, tokens, latency and trace ids, and drops question text, SQL, result rows, answers, failure reasons, answer-level reasons, hints and the ReAct tool sequence (tool call counts and the per-row answer-level result are kept). Expected results are computed by running each case's gold SQL at eval time, so no pinned result files are needed.
 
 To check a new case set before using it, run every gold query once:
 

@@ -77,5 +77,5 @@ def test_cli_exit_codes(tmp_path, capsys):
 
 def test_report_renders_side_by_side():
     md = render([run({"a": True, "b": False}), run({"a": True, "b": True})])
-    assert "| accuracy | 50% | 100% |" in md
+    assert "| accuracy (strict) | 50% | 100% |" in md
     assert "| b | 0/1 wrong_values | 1/1 |" in md

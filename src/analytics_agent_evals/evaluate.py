@@ -26,6 +26,7 @@ from typing import Any
 
 from analytics_agent_evals import telemetry
 from analytics_agent_evals.agent import AnalyticsAgent
+from analytics_agent_evals.answer_scoring import score_answer
 from analytics_agent_evals.cases import REPO_ROOT, Case, ExpectedBehavior, load_cases
 from analytics_agent_evals.llm import Usage
 from analytics_agent_evals.results import run_query
@@ -43,6 +44,7 @@ _HOLDOUT_REDACT = (
     "tool_sequence",
     "error",
     "fail_reason",
+    "answer_reason",
     "hints",
 )
 
@@ -93,7 +95,10 @@ def run_eval(
                 result = agent.ask(case.question, **{"aae.case_id": case.id})
                 rd = result.to_dict()
                 s: Score = score_result(case, rd, expected, gold_sql)
+                a = score_answer(case, rd, expected)
                 span.set_attribute("aae.correct", s.correct)
+                if a.correct is not None:
+                    span.set_attribute("aae.answer_correct", a.correct)
                 if s.category:
                     span.set_attribute("aae.fail_category", s.category)
             row = {
@@ -104,6 +109,8 @@ def run_eval(
                 "domain": case.domain,
                 "expected_behavior": case.expected_behavior.value,
                 "correct": s.correct,
+                "answer_correct": a.correct,  # None: undetermined (ADR-0009)
+                "answer_reason": a.reason or None,
                 "fail_category": s.category,
                 "fail_reason": s.reason or None,
                 "hints": s.hints,
@@ -136,6 +143,50 @@ def _count_errors(r: dict[str, Any], prefix: str, field: str) -> int:
     if field in r:
         return r[field]
     return sum(e.startswith(prefix) for e in r.get("attempt_errors") or [])
+
+
+def _answer_level(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Answer-level counts next to the strict score; None when rows predate it."""
+    if any("answer_correct" not in r for r in rows):
+        return {"answer_accuracy": None}
+    ok = [r for r in rows if r["answer_correct"] is True]
+    undetermined = [r for r in rows if r["answer_correct"] is None]
+    return {
+        "answer_accuracy": round(len(ok) / len(rows), 4),
+        "answer_correct": len(ok),
+        "answer_undetermined": len(undetermined),
+        # Right answer, evidence shaped differently from gold.
+        "answer_only": sum(1 for r in rows if r["answer_correct"] is True and not r["correct"]),
+        # Evidence matches gold, but the answer text does not state it.
+        "strict_only": sum(1 for r in rows if r["answer_correct"] is False and r["correct"]),
+        "answer_by_expected_behavior": {
+            b: round(
+                sum(r["answer_correct"] is True for r in rows if r["expected_behavior"] == b)
+                / sum(1 for r in rows if r["expected_behavior"] == b),
+                4,
+            )
+            for b in sorted({r["expected_behavior"] for r in rows})
+        },
+    }
+
+
+def rescore_answers(rows: list[dict[str, Any]], cases: list[Case], con) -> list[dict[str, Any]]:
+    """Add answer-level fields to existing rows without calling the model.
+
+    Needs the answer text, so it works on dev rows but not on redacted held-out rows.
+    """
+    by_id = {c.id: c for c in cases}
+    expected: dict[str, Any] = {}
+    out = []
+    for r in rows:
+        case = by_id[r["case_id"]]
+        if case.expected_behavior is ExpectedBehavior.ANSWER and case.id not in expected:
+            expected[case.id] = run_query(con, case.gold_sql_text())
+        if "answer" not in r and case.expected_behavior is ExpectedBehavior.ANSWER:
+            raise ValueError(f"{r['case_id']}: row has no answer text (held-out rows are redacted)")
+        a = score_answer(case, r, expected.get(case.id))
+        out.append({**r, "answer_correct": a.correct, "answer_reason": a.reason or None})
+    return out
 
 
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -175,6 +226,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "fail_categories": dict(Counter(r["fail_category"] for r in rows if r["fail_category"])),
         "aligned_passes": sum(1 for r in rows if r.get("aligned")),
+        **_answer_level(rows),
         "mean_steps": round(sum(steps) / len(steps), 2),
         "max_steps": max(steps),
         "sql_runs": sum(_sql_runs(r) for r in rows),
@@ -243,3 +295,25 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def rescore_main(argv: list[str] | None = None) -> None:
+    from analytics_agent_evals.runtime import ensure_data
+    from analytics_agent_evals.warehouse import connect
+
+    p = argparse.ArgumentParser(description="Add answer-level scores to existing runs (no API).")
+    p.add_argument("runs", nargs="+", type=Path)
+    p.add_argument("--cases", type=Path, default=REPO_ROOT / "evals" / "cases" / "dev.jsonl")
+    p.add_argument("--data-dir", type=Path, default=REPO_ROOT / "data" / "warehouse")
+    args = p.parse_args(argv)
+    con = connect(ensure_data(args.data_dir))
+    cases = load_cases(args.cases)
+    for path in args.runs:
+        rows = rescore_answers(read_jsonl(path), cases, con)
+        write_jsonl(rows, path)
+        s = summarize(rows)
+        print(
+            f"{path.name}: strict {s['accuracy']:.3f}, answer {s['answer_accuracy']:.3f}, "
+            f"answer-only {s['answer_only']}, strict-only {s['strict_only']}, "
+            f"undetermined {s['answer_undetermined']}"
+        )

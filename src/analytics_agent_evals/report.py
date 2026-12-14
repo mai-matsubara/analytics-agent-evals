@@ -33,7 +33,13 @@ def render(runs: list[list[dict[str, Any]]]) -> str:
         out.append(f"| {name} | " + " | ".join(values) + " |")
 
     row("cases x repeats", [f"{s['cases']} x {s['runs'] // max(s['cases'], 1)}" for s in sums])
-    row("accuracy", [_pct(s["accuracy"]) for s in sums])
+    row("accuracy (strict)", [_pct(s["accuracy"]) for s in sums])
+    if all(s.get("answer_accuracy") is not None for s in sums):
+        row("answer-level accuracy", [_pct(s["answer_accuracy"]) for s in sums])
+        row(
+            "answer-only / strict-only / undetermined",
+            [f"{s['answer_only']} / {s['strict_only']} / {s['answer_undetermined']}" for s in sums],
+        )
     row("always correct / flaky", [f"{s['always_correct']} / {s['flaky']}" for s in sums])
     behaviours = sorted({b for s in sums for b in s["by_expected_behavior"]})
     for b in behaviours:

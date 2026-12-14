@@ -36,6 +36,8 @@ class GateResult:
     new_failures: list[str] = field(default_factory=list)
     fixed: list[str] = field(default_factory=list)
     only_in_one_run: list[str] = field(default_factory=list)
+    # Shown, not gated (ADR-0009): answer-level accuracy of each run, if scored.
+    answer_accuracy: tuple[float, float] | None = None
 
     def to_markdown(self) -> str:
         lines = [
@@ -45,6 +47,9 @@ class GateResult:
             f"- newly failing: {', '.join(self.new_failures) or 'none'}",
             f"- newly passing: {', '.join(self.fixed) or 'none'}",
         ]
+        if self.answer_accuracy is not None:
+            a, b = self.answer_accuracy
+            lines.append(f"- answer-level accuracy (not gated): {a:.3f} -> {b:.3f}")
         if self.only_in_one_run:
             lines.append(f"- ignored (not in both runs): {', '.join(self.only_in_one_run)}")
         lines += [f"- **{f}**" for f in self.failures]
@@ -56,6 +61,10 @@ def _by_case(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     for r in rows:
         out[r["case_id"]].append(r)
     return out
+
+
+def _answer_accuracy(rows: list[dict[str, Any]]) -> float:
+    return sum(r["answer_correct"] is True for r in rows) / len(rows) if rows else 0.0
 
 
 def _accuracy(rows: list[dict[str, Any]]) -> float:
@@ -76,6 +85,8 @@ def gate(
     b_rows = [r for c in shared for r in base[c]]
     c_rows = [r for c in shared for r in cand[c]]
     res = GateResult(True, _accuracy(b_rows), _accuracy(c_rows), only_in_one_run=only)
+    if all("answer_correct" in r for r in b_rows + c_rows):
+        res.answer_accuracy = (_answer_accuracy(b_rows), _answer_accuracy(c_rows))
 
     for cid in shared:
         b_ok = [r["correct"] for r in base[cid]]

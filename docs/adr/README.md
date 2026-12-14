@@ -12,3 +12,4 @@ One file per decision that shaped the project. Format: `0000-template.md`.
 | [0006](0006-layered-sql-guardrails.md) | Layered SQL guardrails: locked connection, sqlglot policy, bounded execution | Accepted |
 | [0007](0007-scoring-taxonomy-gate-holdout.md) | Lenient-but-visible result comparison, a 7-category failure taxonomy, a baseline-relative regression gate, and a held-out set kept outside the repo | Accepted |
 | [0008](0008-workflow-vs-react.md) | Measure a ReAct tool-use loop against the fixed workflow on the same cases, guardrails and scorer; add the `step_limit` failure category | Accepted |
+| [0009](0009-strict-and-answer-level-scores.md) | Report a strict (result table) and an answer-level (answer text) score side by side; gate on strict only | Accepted |

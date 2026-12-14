@@ -49,3 +49,5 @@ On wrong answers the scorer adds *hints* by diffing the agent's SQL against the 
 - A failing row says what went wrong and usually where; the comparison report breaks accuracy down by behaviour, domain and failure category.
 - Alignment can, in principle, accept a result whose extra columns happen to contain the right values; capped at 3 extras and reported as `aligned_passes`.
 - Gate thresholds are guesses until repeated live runs measure run-to-run noise. Revisit after the first `--repeats 3` run of each configuration; if flaky cases exceed 2, gate on per-case majority instead of any-repeat.
+
+**Later addition.** An answer-level score that checks the final answer text is reported next to this strict score; see [ADR-0009](0009-strict-and-answer-level-scores.md). The gate still uses the strict score.
