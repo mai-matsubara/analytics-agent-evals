@@ -31,6 +31,16 @@ Five dev cases through the eval runner (q001, q003, q007, q010, q024; 5/5 correc
 
 About $0.0007 per answered question on Haiku, roughly a third of the planning figure (~$0.002 per case-run), mainly because prompt caching serves most input tokens and output averaged ~850 tokens instead of 2k. Extrapolated (not measured): a 41-case run costs about $0.03 on Haiku and, at 20x the per-token price, roughly $0.6 on Sonnet 5.5; three configurations on Sonnet would be about $1.8.
 
+### Model comparison (2026-12-14, 41 dev cases, one run each)
+
+| | Haiku 5.5 | Sonnet 5.5 |
+|---|---|---|
+| `schema_only` accuracy / cost per run | 13/41, $0.025 | 20/41, $0.29 |
+| `full` accuracy / cost per run | 41/41, $0.026 | 40/41, $0.29 |
+| held-out `full` (20 cases) | 19/20, $0.015 | 20/20, $0.16 |
+
+Measured Sonnet cost per 41-case run (~$0.29) is about half of the extrapolation above, because Sonnet writes about half as many output tokens as Haiku. Haiku with the full context is about 11x cheaper than Sonnet with the schema only and more accurate on both dev and held-out, so context matters more than model size on this task. Haiku saturates dev with the full context, which meets the revisit condition below: dev alone can no longer separate the models, so model decisions lean on the held-out set and on harder cases. Full numbers in `reports/2026-12-14-sonnet-vs-haiku.md`.
+
 ## Alternatives considered
 
 | Option | Why not |

@@ -2,7 +2,7 @@
 
 An evaluation-first analytics agent over structured business data. The agent answers questions like *"What was our return rate last month?"* against a warehouse; the harness around it measures whether the answer is **actually right**, by executing SQL and comparing results, and blocks regressions in CI.
 
-> **Status: Phase 3 of 5.** Everything through the scorer, failure taxonomy and regression gate is built. First measurement (Haiku 5.5, 41 dev cases, one run each): **schema only 13/41, full context 41/41**, about $0.03 per run. Details and caveats in [the comparison report](reports/2026-12-14-haiku-schema-only-vs-full.md). Held-out results and Sonnet 5.5 are not measured yet.
+> **Status: Phase 3 of 5.** Everything through the scorer, failure taxonomy and regression gate is built and measured. On 41 dev cases (one run each), **Haiku 5.5 with the full context answers 41/41 for about $0.03 per run; Sonnet 5.5 with only the schema answers 20/41 for about $0.29**. On a 20-case held-out set written separately: Haiku full 19/20, Sonnet full 20/20, Sonnet schema only 11/20. Details and caveats: [Sonnet vs. Haiku](reports/2026-12-14-sonnet-vs-haiku.md), [Haiku schema only vs. full](reports/2026-12-14-haiku-schema-only-vs-full.md).
 
 ## Why
 
@@ -139,7 +139,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 |---|---|---|
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
 | 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
-| 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **in progress** (offline parts done; live comparison pending) |
+| 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **done** (dev and held-out measured on Haiku and Sonnet) |
 | 4 | Two-stage eval (domain routing, then answer), versioned results report | planned |
 | 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
@@ -148,7 +148,8 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 - All data is synthetic. Absolute values are meaningless outside this repo.
 - Result comparison aligns columns by value and allows up to 3 extra columns; it does not rescale percentages to fractions, so ratio questions state the unit.
 - Gate thresholds are provisional until repeated live runs measure run-to-run noise.
-- Measured so far: Haiku 5.5 on the dev set only, one run per configuration. The dev set was written alongside the context, so `full` = 100% is an optimistic upper bound; held-out accuracy, run-to-run variance and Sonnet 5.5 are not measured yet.
+- One run per configuration so far, so run-to-run variance is not measured. The dev set was written alongside the context, so `full` accuracy on dev is an optimistic upper bound; the held-out set is small (20 cases) and only its aggregates are published.
+- The scorer rejects a result with fewer columns than the gold query even when the question did not ask for the missing column (Sonnet full on q008); this is counted as a failure for now.
 
 ## License
 
