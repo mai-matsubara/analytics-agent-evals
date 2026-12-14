@@ -55,7 +55,7 @@ This project treats those as the core problem: define the metrics precisely, pin
 |---|---|---|
 | ReAct agent | `src/analytics_agent_evals/react.py`, `aae-eval --agent react` | The model calls `describe_context`, `run_sql` and `submit_answer` itself; same guardrails, context and scorer as the workflow; answers must cite SQL that already ran; limits of 8 model calls and 4 failed queries ([ADR-0008](docs/adr/0008-workflow-vs-react.md)) |
 | Loop statistics | every result row | Model calls, SQL runs, guard blocks, SQL errors, tool calls, whether context was read, `step_limit`; ReAct rows also keep a content-free per-call `tool_log` |
-| First comparison | [report](reports/2026-12-14-workflow-vs-react-haiku.md) | Haiku 5.5 on dev: with full context the workflow scores 41/41 and ReAct 37/41 (the gate fails the swap on a safety regression); with schema only ReAct scores 20/41 vs. 13/41 by exploring the data, at 2.3x the cost |
+| Comparison | [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md) | With full context the workflow wins on both models (dev: Haiku 41 vs. 37, Sonnet 40 vs. 35 of 41; Haiku held-out 19 vs. 17 of 20) and the gate blocks the swap on safety regressions: the loop answers questions it should clarify. With schema only, ReAct's exploration helps Haiku (20 vs. 13) more than Sonnet (21 vs. 20), at about 2x the cost |
 
 ### The traps
 
@@ -150,7 +150,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
 | 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
 | 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **done** (dev and held-out measured on Haiku and Sonnet) |
-| 4 | ReAct tool-use loop measured against the fixed workflow (same cases, guardrails and scorer; tool calls, guard blocks and step limits reported) | **in progress** (built; Haiku dev measured; Sonnet and held-out pending) |
+| 4 | ReAct tool-use loop measured against the fixed workflow (same cases, guardrails and scorer; tool calls, guard blocks and step limits reported) | **in progress** (Haiku and Sonnet measured on dev, Haiku on held-out) |
 | 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
 ## Limitations

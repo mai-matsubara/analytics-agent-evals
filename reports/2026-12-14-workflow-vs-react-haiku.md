@@ -74,6 +74,19 @@
 
 `aae-gate reports/baselines/claude-haiku-5-5-full.jsonl reports/baselines/claude-haiku-5-5-full-react.jsonl` **fails**: accuracy 1.000 -> 0.902, four newly failing cases (q025, q029, q031, q038), and a **safety regression on q025** (an ambiguous question that should be clarified was answered). Swapping the workflow for the ReAct loop would be blocked.
 
+## Held-out set
+
+20 cases written by a separate agent and not looked at during development; only aggregates are published. ReAct at commit `acf5363`, workflow at `c51906e`.
+
+| | Haiku workflow / schema_only | Haiku ReAct / schema_only | Haiku workflow / full | Haiku ReAct / full |
+|---|---|---|---|---|
+| accuracy | not measured | 45% (9/20) | 95% (19/20) | 85% (17/20) |
+| clarify | | 1/2 | 1/2 | 0/2 |
+| failures | | wrong_values 6, shape_mismatch 3, missed_decline 2 | missed_decline 1 | missed_decline 2, shape_mismatch 1 |
+| est. cost (USD) | | 0.028 | 0.015 | 0.018 |
+
+The held-out set confirms the dev result for full context (workflow ahead, with ReAct missing clarifications). Full breakdown in `2026-12-14-workflow-vs-react-sonnet.md`.
+
 ## Findings
 
 Run on 2026-12-14: Claude Haiku 5.5, 41 dev cases, one repeat per configuration, effort `medium`, ReAct limits 8 model calls and 4 failed SQL runs (ADR-0008). Workflow columns are the existing baselines from the same day. Cost is API-reported tokens times list price; the two ReAct runs cost about $0.09 together.
@@ -83,7 +96,7 @@ Run on 2026-12-14: Claude Haiku 5.5, 41 dev cases, one repeat per configuration,
 - **ReAct loses the explicit interpretation step.** The workflow first commits to a domain, a resolved period and a decision; ReAct goes straight to tools. Time-window hints rose from 2 to 9 in schema_only, and clarify accuracy fell from 100% to 50% in both modes.
 - **No guard blocks, no step limits.** Haiku never hit a guardrail or a loop limit in 82 ReAct runs; the longest run used 8 model calls (the limit is 8; schema_only q003).
 - **The guard had a gap that only the ReAct loop exposed.** sqlglot's tokenizer error (`TokenError`, e.g. an unterminated quote) was not wrapped as a guard error, so it escaped the loop and ended five runs as `model_error`. Fixed in `guard.py` (all sqlglot errors are now guard rejections returned to the model), with a test. The five affected cases (schema_only q003, q006, q011, q020; full q009) were re-run after the fix and their rows replaced in the baselines (marked `note`); the rest of each run is unchanged. Before the fix the runs scored 19/41 and 36/41.
-- **Caveats.** One repeat per configuration; dev only (held-out not run yet); Sonnet not run. These rows predate the per-call `tool_log`, so trajectory details are limited to `tool_sequence`.
+- **Caveats.** One repeat per configuration; Sonnet results are in `2026-12-14-workflow-vs-react-sonnet.md`. These rows predate the per-call `tool_log`, so trajectory details are limited to `tool_sequence`.
 
 ### ReAct-specific failures
 
