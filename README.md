@@ -1,63 +1,65 @@
 # analytics-agent-evals
 
-An evaluation-first analytics agent over structured business data. The agent answers questions like *"What was our return rate last month?"* against a warehouse; the harness around it measures whether the answer is **actually right**, by executing SQL and comparing results, and blocks regressions in CI.
+**Evaluate an AI agent and gate its changes before it reaches users.** This repository is an evaluation harness: execution-based scoring, a failure taxonomy, a regression gate with safety checks, a dev / held-out split, and per-call traces. The agent under test answers business questions (*"What was our return rate last month?"*) over a data warehouse, which makes "right" checkable: run the SQL, compare the numbers, and check whether the agent should have answered at all.
 
-> **Status: Phase 3 of 5.** Everything through the scorer, failure taxonomy and regression gate is built and measured. On 41 dev cases (one run each), **Haiku 5.5 with the full context answers 41/41 for about $0.03 per run; Sonnet 5.5 with only the schema answers 20/41 for about $0.29**. On a 20-case held-out set written separately: Haiku full 19/20, Sonnet full 20/20, Sonnet schema only 11/20. Details and caveats: [Sonnet vs. Haiku](reports/2026-12-14-sonnet-vs-haiku.md), [Haiku schema only vs. full](reports/2026-12-14-haiku-schema-only-vs-full.md).
+> **Status: Phase 4 of 5.** Two agent designs (a fixed workflow and a ReAct tool-use loop) and two models (Claude Haiku 5.5, Claude Sonnet 5.5) measured on 41 dev cases and a 20-case held-out set. One run per configuration so far. Everything except live model runs works offline.
 
-## Why
+## The headline result: fixed workflow vs. ReAct
 
-Text-to-SQL demos usually stop at "the query ran". Teams that put an analytics agent in front of real users run into a different set of problems:
+Same model, same context, same SQL guardrails, same cases and scorer. Only the control flow differs:
 
-- **Same words, different metric.** "Return rate" can be per unit or per order; "channel" can mean the storefront or the marketing channel; test accounts and cancelled orders quietly inflate numbers.
-- **Moving targets.** "Last month" depends on when you ask, and the most recent period is often incomplete (returns arrive weeks after orders).
-- **Silent regressions.** A prompt or context tweak that fixes one question can break three others, and nobody notices until a stakeholder does.
+- **Workflow**: one structured call decides *answer / decline / ask to clarify* and resolves the period; then the harness writes, checks and runs SQL in fixed stages.
+- **ReAct**: the model gets three tools (`describe_context`, `run_sql`, `submit_answer`) and decides what to call and when to stop. Answers must cite SQL that already ran.
+- **ReAct, gated**: the workflow's decision step first; only *answer* enters the ReAct loop.
 
-This project treats those as the core problem: define the metrics precisely, pin every question to a fixed point in time, score by executed results, and make the score a CI gate.
+| With the full context | Correct (dev, 41) | Clarify cases right (dev) | Correct (held-out, 20) | Cost per 41-case run | Gate vs. workflow |
+|---|---|---|---|---|---|
+| Haiku, workflow | **41** | 2 / 2 | **19** | $0.026 | (baseline) |
+| Haiku, ReAct | 37 | 1 / 2 | 17 (clarify 0 / 2) | $0.035 | **FAIL, safety regression** |
+| Haiku, ReAct gated | 37 | **2 / 2** | not measured | $0.037 | FAIL, no safety regression |
+| Sonnet, workflow | **40** | 2 / 2 | **20** | $0.29 | (baseline) |
+| Sonnet, ReAct | 35 | **0 / 2** | not measured | $0.53 | **FAIL, two safety regressions** |
 
-## What is here
+What this shows:
 
-### Data and evaluation (Phase 1)
+1. **The deciding factor was a safety judgment, not SQL skill.** Given tools, both models answered questions they should have asked about ("How did we do last quarter?", "Which channel performed best?"), picking an interpretation themselves. Sonnet also read "last month" as the current month despite the rule in the context it had just read.
+2. **The gate caught it.** An accuracy comparison alone shows a drop of 10 to 12 points but not why; the gate's safety check names the cases where the agent answered instead of clarifying, and blocks the swap.
+3. **Moving the decision into a fixed step fixed the safety failures.** The gated variant got every clarify and decline case right; its remaining four failures are all of one kind (submitting the wider exploratory query it read the answer from), which is the next single change to measure.
+4. **Without context, free exploration helps a small model.** With only table and column names, Haiku ReAct found the planted traps by looking at the data (20 of 41 vs. 13 for the workflow, at 2.3x the cost); Sonnet gained little (21 vs. 20).
 
-| Piece | Where | What it does |
+Reports: [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md), [gated variant](reports/2026-12-14-react-gated-haiku.md). Decision record: [ADR-0008](docs/adr/0008-workflow-vs-react.md).
+
+### Also measured: context vs. model size
+
+With the fixed workflow, a small model with good context beat a large model without it: Haiku with the full context scored 41 of 41 on dev and 19 of 20 held-out for about $0.03 per run; Sonnet with the schema only scored 20 of 41 and 11 of 20 for about $0.29. See [Sonnet vs. Haiku](reports/2026-12-14-sonnet-vs-haiku.md) and [Haiku schema only vs. full](reports/2026-12-14-haiku-schema-only-vs-full.md).
+
+## How the harness works
+
+| Part | What it does | Where |
 |---|---|---|
-| Synthetic warehouse | `src/analytics_agent_evals/datagen.py` | Seeded generator for 9 tables in 3 domains (sales & returns, inventory, marketing), ~33k orders, `as_of` 2026-11-30, with planted traps ([ADR-0001](docs/adr/0001-synthetic-data.md)) |
-| Semantic context | `context/schema.yaml`, `context/metrics.yaml` | Table grain, column meanings, joins, and 9 metric definitions with filters, date columns and maturity rules |
-| Eval cases | `evals/cases/dev.jsonl` | 41 questions with resolved time windows and expected behaviour (`answer`, `decline_immature`, `decline_out_of_range`, `clarify`); format in [`evals/README.md`](evals/README.md) |
-| Gold SQL + pinned results | `evals/gold_sql/`, `evals/expected/` | Reference queries and their results, plus a data fingerprint |
-| Result comparison | `src/analytics_agent_evals/results.py` | Normalizes and compares result sets by value ([ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md)) |
-| Locked-down warehouse | `src/analytics_agent_evals/warehouse.py` | In-memory DuckDB with external access disabled and configuration locked |
+| Execution-based scoring | Runs each case's gold SQL at eval time and compares result sets by value (bounded column alignment, explicit tolerances); checks the behaviour first (*answer*, *decline* because a period is not final, *decline* because there is no data, *clarify*) | `scoring.py`, `results.py`, [ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md), [ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md) |
+| Failure taxonomy | Every failure gets one of 8 categories (`unnecessary_decline`, `missed_decline`, `wrong_decline_type`, `no_valid_sql`, `model_error`, `step_limit`, `shape_mismatch`, `wrong_values`) plus SQL-diff hints such as a missing test-account filter | `scoring.py` |
+| Regression gate | `aae-gate baseline candidate` fails on a **safety regression** (a case that should not be answered and was always handled correctly is now answered or misjudged), on more than one newly failing case, or on an accuracy drop above 5 points | `gate.py`, `.github/workflows/eval.yml` |
+| Dev / held-out split | 41 dev cases in the repo; a 20-case held-out set written separately and kept outside it. `--split holdout` strips questions, SQL, answers and hints from the output, so only aggregates are published | `evals/README.md` |
+| Loop statistics and traces | Every result row records model calls, SQL runs, guard blocks, SQL errors, tool calls and `step_limit`; ReAct rows keep a content-free per-call `tool_log`. OpenTelemetry: one trace per question, one span per stage, model call and tool call | `evaluate.py`, `telemetry.py`, [ADR-0005](docs/adr/0005-opentelemetry-tracing.md) |
+| Comparison reports | `aae-report A.jsonl B.jsonl ...`: accuracy by behaviour, domain and failure category, loop statistics, tokens, cost, latency, per-case results | `report.py`, `reports/` |
+| Offline CI | Lint, format and 200+ tests with a scripted model; no API key | `.github/workflows/ci.yml` |
 
-### Agent, guardrails, MCP, tracing (Phase 2)
+## The agent under test
 
-| Piece | Where | What it does |
+Text-to-SQL over a synthetic warehouse is the subject because its answers can be checked exactly, and because it has the problems that make agent evaluation hard: the same words mean different metrics ("return rate" per unit or per order; storefront vs. marketing "channel"), relative periods depend on when you ask, recent periods are not final yet, and a prompt change that fixes one question can break three others.
+
+| Piece | What it does | Where |
 |---|---|---|
-| Agent loop | `src/analytics_agent_evals/agent.py` | Plain Python: interpret → retrieve context → generate SQL → guard → execute (bounded retries with the error fed back) → answer. Structured outputs via Pydantic ([ADR-0002](docs/adr/0002-plain-python-agent-loop.md)) |
-| Context modes | same | `schema_only` baseline (names and types) vs. `full` (descriptions, joins, filters, metric definitions, maturity rules, narrowed to the interpreted domain) |
-| SQL guardrails | `src/analytics_agent_evals/guard.py` | sqlglot AST checks (one query, no DDL/DML/commands, allow-listed tables, no file/env functions), timeout and row cap; the locked connection underneath ([ADR-0006](docs/adr/0006-layered-sql-guardrails.md)) |
-| Model adapter | `src/analytics_agent_evals/llm.py` | Anthropic SDK structured outputs, cached system prompt, explicit effort; a scripted model for offline tests |
-| MCP server | `src/analytics_agent_evals/mcp_server.py` | `ask`, `describe_context`, `run_sql` (guarded) over stdio; all tools marked read-only |
-| Tracing | `src/analytics_agent_evals/telemetry.py` | One trace per question, one span per stage; SDK spans carry GenAI token usage ([ADR-0005](docs/adr/0005-opentelemetry-tracing.md)) |
-| Eval runner | `src/analytics_agent_evals/evaluate.py` | Runs cases through the live agent, scores behaviour and results, writes JSONL rows with `trace_id`, model, context and prompt versions |
+| Synthetic warehouse | Seeded generator: 9 tables in 3 domains (sales & returns, inventory, marketing), ~33k orders, fixed `as_of` 2026-11-30, with planted traps | `datagen.py`, [ADR-0001](docs/adr/0001-synthetic-data.md) |
+| Semantic context | Table grain, column meanings, joins, 9 metric definitions with filters, date columns, maturity and relative-time rules; served as `schema_only` (names and types) or `full` | `context/`, `context.py` |
+| Fixed workflow | Plain Python: interpret → context → SQL → guard → execute (bounded retries) → answer, with structured outputs | `agent.py`, [ADR-0002](docs/adr/0002-plain-python-agent-loop.md) |
+| ReAct loop | Hand-written tool-use loop with strict tool schemas, verified-SQL answers, limits of 8 model calls and 4 failed queries; `react_gated` puts the workflow's decision step in front | `react.py`, [ADR-0008](docs/adr/0008-workflow-vs-react.md) |
+| SQL guardrails | sqlglot checks (one query, no DDL/DML, allow-listed tables, no file or environment functions), timeout and row cap, on a locked-down in-memory DuckDB | `guard.py`, `warehouse.py`, [ADR-0006](docs/adr/0006-layered-sql-guardrails.md) |
+| MCP server | `ask`, `describe_context`, `run_sql` (guarded) over stdio, all read-only | `mcp_server.py` |
+| Models | Claude Haiku 5.5 and Claude Sonnet 5.5 through the Anthropic SDK, prompt caching, explicit effort | `llm.py`, [ADR-0004](docs/adr/0004-model-choice.md) |
 
-### Scoring, taxonomy, gate (Phase 3)
-
-| Piece | Where | What it does |
-|---|---|---|
-| Scorer | `src/analytics_agent_evals/scoring.py`, `results.py` | Behaviour match, then value-based result comparison with bounded column alignment; 8 failure categories plus SQL-diff hints ([ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md), [ADR-0008](docs/adr/0008-workflow-vs-react.md)) |
-| Any case file | `aae-eval --cases <file>` | Gold SQL resolves relative to the case file, so a held-out set can live outside the repo; `--split holdout` redacts content from the output |
-| Repeats | `aae-eval --repeats N` | Runs each case N times; the summary reports always-correct and flaky cases |
-| Regression gate | `aae-gate baseline.jsonl candidate.jsonl` | Fails on safety regressions, new failures or an accuracy drop |
-| Comparison report | `aae-report A.jsonl B.jsonl` | Markdown table: accuracy by behaviour, domain and failure category, tokens, cost, latency, per-case results |
-
-### Fixed workflow vs. ReAct (Phase 4)
-
-| Piece | Where | What it does |
-|---|---|---|
-| ReAct agent | `src/analytics_agent_evals/react.py`, `aae-eval --agent react` | The model calls `describe_context`, `run_sql` and `submit_answer` itself; same guardrails, context and scorer as the workflow; answers must cite SQL that already ran; limits of 8 model calls and 4 failed queries ([ADR-0008](docs/adr/0008-workflow-vs-react.md)) |
-| Loop statistics | every result row | Model calls, SQL runs, guard blocks, SQL errors, tool calls, whether context was read, `step_limit`; ReAct rows also keep a content-free per-call `tool_log` |
-| Comparison | [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md) | With full context the workflow wins on both models (dev: Haiku 41 vs. 37, Sonnet 40 vs. 35 of 41; Haiku held-out 19 vs. 17 of 20) and the gate blocks the swap on safety regressions: the loop answers questions it should clarify. With schema only, ReAct's exploration helps Haiku (20 vs. 13) more than Sonnet (21 vs. 20), at about 2x the cost |
-
-### The traps
+### The traps in the data
 
 The data is built so that plausible-looking SQL gives the wrong number. Tests assert each trap is present.
 
@@ -70,21 +72,6 @@ The data is built so that plausible-looking SQL gives the wrong number. Tests as
 | Return lag; November cohort still immature | A "final" return rate that will still go up |
 | `orders.channel` (web/app/marketplace) vs. `campaigns.channel` (search/social/...) | Joining or grouping on the wrong "channel" |
 | Planted October spike in Apparel returns | A comparison question with one clear right answer |
-
-### The first 10 cases
-
-| ID | Question | Tests |
-|---|---|---|
-| q001 | Net revenue in October 2026 | test-account and cancellation filters |
-| q002 | Unit return rate by category, October cohort | join to returns, rejected returns |
-| q003 | Category whose return rate rose most, Sep → Oct (category and change) | comparison, planted signal |
-| q004 | Order return rate "last month" | relative time against `as_of` |
-| q005 | Top 5 return reasons by units, returns made in Q3 | return-date window (`returned_units`), ordered top-k |
-| q006 | AOV by storefront channel, "last 7 days" | relative time, ratio metric |
-| q007 | Stockout rate by warehouse region, November | inventory domain |
-| q008 | Products out of stock in every warehouse on 11-30 | set condition |
-| q009 | ROAS by marketing channel, October | cross-domain join, period alignment |
-| q010 | Unit return rate for November orders | should **decline**: cohort is immature |
 
 ## Quickstart
 
@@ -110,9 +97,15 @@ cp .env.example .env         # put ANTHROPIC_API_KEY in .env
 uv run aae-eval --context-mode schema_only --model claude-haiku-5-5   # baseline
 uv run aae-eval --context-mode full                                   # Sonnet 5.5, full context
 uv run aae-eval --context-mode full --agent react                     # ReAct tool-use loop (ADR-0008)
+uv run aae-eval --context-mode full --agent react_gated               # decision step, then the loop
 ```
 
-Each run writes `reports/runs/<run_id>.jsonl` (one row per case, with `trace_id`) and prints accuracy, tokens and an estimated cost.
+Each run writes `reports/runs/<run_id>.jsonl` (one row per case, with `trace_id`) and prints accuracy, tokens and an estimated cost. Compare and gate runs:
+
+```bash
+uv run aae-report reports/baselines/claude-haiku-5-5-full.jsonl reports/baselines/claude-haiku-5-5-full-react.jsonl
+uv run aae-gate   reports/baselines/claude-haiku-5-5-full.jsonl reports/baselines/claude-haiku-5-5-full-react.jsonl
+```
 
 ### MCP server
 
@@ -150,7 +143,8 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
 | 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
 | 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **done** (dev and held-out measured on Haiku and Sonnet) |
-| 4 | ReAct tool-use loop measured against the fixed workflow (same cases, guardrails and scorer; tool calls, guard blocks and step limits reported) | **in progress** (Haiku and Sonnet measured on dev, Haiku on held-out) |
+| 4 | ReAct tool-use loop and a gated variant measured against the fixed workflow (same cases, guardrails and scorer) | **in progress** (dev on Haiku and Sonnet, held-out on Haiku; gated variant on Haiku dev) |
+| next | Trajectory scoring from the per-call tool log; prompt-injection cases in the data and questions, added to the gate's safety checks | planned |
 | 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
 ## Limitations
@@ -158,7 +152,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 - All data is synthetic. Absolute values are meaningless outside this repo.
 - Result comparison aligns columns by value and allows up to 3 extra columns; it does not rescale percentages to fractions, so ratio questions state the unit.
 - Gate thresholds are provisional until repeated live runs measure run-to-run noise.
-- One run per configuration so far, so run-to-run variance is not measured. The dev set was written alongside the context, so `full` accuracy on dev is an optimistic upper bound; the held-out set is small (20 cases) and only its aggregates are published.
+- One run per configuration so far, so run-to-run variance is not measured, and differences of one or two cases may be noise. The dev set was written alongside the context, so `full` accuracy on dev is an optimistic upper bound; the held-out set is small (20 cases) and only its aggregates are published. Sonnet ReAct and the gated variant have no held-out numbers yet.
 - The scorer rejects a result with fewer columns than the gold query even when the question did not ask for the missing column (Sonnet full on q008); this is counted as a failure for now.
 
 ## License

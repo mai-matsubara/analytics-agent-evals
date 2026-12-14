@@ -208,9 +208,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--context-mode", choices=["schema_only", "full"], default="full")
     p.add_argument(
         "--agent",
-        choices=["workflow", "react"],
+        choices=["workflow", "react", "react_gated"],
         default="workflow",
-        help="fixed workflow (default) or ReAct tool-use loop (ADR-0008)",
+        help="fixed workflow (default), ReAct tool-use loop, or ReAct behind the "
+        "workflow's decision step (ADR-0008)",
     )
     p.add_argument("--cases", type=Path, default=REPO_ROOT / "evals" / "cases" / "dev.jsonl")
     p.add_argument("--split", choices=["dev", "holdout"], default="dev")

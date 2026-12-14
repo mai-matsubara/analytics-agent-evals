@@ -148,6 +148,8 @@ class ReactAgent(AnalyticsAgent):
     agent_kind = "react"
     prompt_version = REACT_PROMPT_VERSION
 
+    _calls_before_loop = 0
+
     def __init__(
         self,
         llm: ToolLLM,
@@ -233,7 +235,7 @@ class ReactAgent(AnalyticsAgent):
 
     # -- loop -------------------------------------------------------------------
     def _chat(self, messages: list[dict[str, Any]], system: str, r: AgentResult) -> ChatResponse:
-        if len(r.served_models) >= self.config.max_steps:
+        if len(r.served_models) - self._calls_before_loop >= self.config.max_steps:
             raise _Limit(f"reached {self.config.max_steps} model calls")
         with telemetry.stage("aae.llm_call", **{"aae.step": len(r.served_models) + 1}) as span:
             resp = self.llm.chat(system=system, messages=messages, tools=TOOLS)  # type: ignore[attr-defined]
@@ -271,9 +273,13 @@ class ReactAgent(AnalyticsAgent):
         return {"type": "tool_result", "tool_use_id": call.id, "content": content}, done
 
     def _run(self, question: str, r: AgentResult) -> None:
+        self._loop(question, r)
+
+    def _loop(self, first_message: str, r: AgentResult) -> None:
         r.read_context = False
+        self._calls_before_loop = len(r.served_models)
         system = f"{_ROLE.format(as_of=self.schema.as_of.isoformat())}\n\n{_TASK}"
-        messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
+        messages: list[dict[str, Any]] = [{"role": "user", "content": first_message}]
         ran: dict[str, _Ran] = {}
         nudged = False
         try:
@@ -304,6 +310,36 @@ class ReactAgent(AnalyticsAgent):
             r.error = f"step_limit: {e}"
         finally:
             r.attempts = r.sql_runs
+
+
+class GatedReactAgent(ReactAgent):
+    """ReAct with the workflow's decision step in front (ADR-0008, addendum).
+
+    One structured interpretation call, identical to the workflow's (same prompt,
+    same context), decides answer / decline / clarify and resolves the period
+    before any tool is offered. Declines and clarifications end there; only
+    ``answer`` enters the tool-use loop, which receives the interpretation and
+    keeps its own budget of ``max_steps`` model calls.
+    """
+
+    agent_kind = "react_gated"
+    prompt_version = "rg1.0"
+
+    def _run(self, question: str, r: AgentResult) -> None:
+        interp = self._interpret(question, r)
+        r.domain = interp.domain
+        r.interpretation = interp.model_dump(mode="json")
+        if interp.decision != "answer":
+            r.read_context = False  # describe_context was not called (no loop ran)
+            r.decision = interp.decision
+            r.answer = interp.rationale
+            return
+        decided = interp.model_dump_json(exclude={"rationale", "decision"})
+        self._loop(
+            f"{question}\n\nAlready decided: this question will be answered. "
+            f"Interpretation (use this period and domain): {decided}",
+            r,
+        )
 
 
 def _summary(call: ToolCall) -> dict[str, Any]:

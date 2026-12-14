@@ -48,3 +48,11 @@ Keep the fixed workflow as the default path and add a ReAct agent (`aae-eval --a
 - ReAct uses more model calls per question, and each call re-sends a growing conversation, so it costs more per question even with caching.
 - The failure taxonomy grows to eight categories (`step_limit`).
 - Revisit if one design is clearly better on both held-out accuracy and cost.
+
+## Addendum (2026-12-14): measured result and a gated variant
+
+**Result.** On dev with the full context, the workflow beat the ReAct loop on both models (Haiku 41 vs. 37 of 41, Sonnet 40 vs. 35), and on the Haiku held-out set (19 vs. 17 of 20). The regression gate failed the swap with safety regressions: the loop answered questions it should have clarified (Haiku 1 of 2 clarify cases on dev and 0 of 2 held-out; Sonnet 0 of 2 on dev). It also produced a ReAct-specific failure: submitting the wider exploratory query it read the answer from. Without context the loop's exploration helped Haiku (20 vs. 13) more than Sonnet (21 vs. 20). The first runs also exposed a guard gap (sqlglot `TokenError` escaping as `model_error`), fixed in `guard.py`.
+
+**Gated variant (`--agent react_gated`).** To isolate the cause, one change was added: the workflow's structured interpretation call runs first and decides answer / decline / clarify and the period; only `answer` enters the unchanged tool-use loop, which keeps its own budget of 8 model calls. On Haiku dev with the full context it fixed clarification (2 of 2) and the period error, and the gate from the workflow no longer reports a safety regression. Accuracy stayed at 37 of 41 because the remaining four failures are all the exploratory-query submission. Without context it explored less and scored between the workflow and the plain loop (18 vs. 13 and 20). Telling the loop to submit its final, minimal query is the next change to measure, separately.
+
+**Consequence.** The decision about whether to answer, decline or ask back is a safety boundary and belongs in a fixed, structured step before any tool use; free tool use is useful behind it. The workflow stays the default.

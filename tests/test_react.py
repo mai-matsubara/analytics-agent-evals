@@ -197,3 +197,54 @@ def test_tool_log_is_content_free_and_ordered(con):
         make(con, [run(gold), submit(sql=gold)])[0], [CASES["q001"]], "t", split="holdout"
     )[0]
     assert [e["outcome"] for e in row["tool_log"]] == ["ok", "submitted"]
+
+
+class HybridLLM:
+    """Structured calls from one script, tool-use turns from another."""
+
+    def __init__(self, parsed, turns):
+        from analytics_agent_evals.llm import ScriptedLLM
+
+        self.model = "scripted"
+        self._p, self._t = ScriptedLLM(parsed), ScriptedToolLLM(turns)
+        self.parse, self.chat = self._p.parse, self._t.chat
+
+
+def make_gated(con, parsed, turns, **cfg):
+    from analytics_agent_evals.react import GatedReactAgent
+
+    llm = HybridLLM(parsed, turns)
+    return GatedReactAgent(llm, con, load_schema(), load_metrics(), ReactConfig(**cfg)), llm
+
+
+def test_gated_clarify_ends_before_any_tool(con):
+    from test_agent import interp
+
+    agent, _ = make_gated(con, [interp("clarify", "marketing")], [])
+    r = agent.ask(CASES["q025"].question)
+    assert r.agent_kind == "react_gated" and r.decision == "clarify"
+    assert r.steps == 1 and r.tool_calls == {} and r.read_context is False
+    assert score(CASES["q025"], r.decision, [], [])[0]
+
+
+def test_gated_answer_enters_loop_with_interpretation(con, spans):
+    from test_agent import interp
+
+    gold = CASES["q001"].gold_sql_text()
+    agent, llm = make_gated(con, [interp()], [run(gold), submit(sql=gold)])
+    r = agent.ask(CASES["q001"].question)
+    assert r.decision == "answer" and r.steps == 3
+    first = llm._t.calls[0]["messages"][0]["content"]
+    assert "Already decided" in first and "2026-10-01" in first and "rationale" not in first
+    assert score(CASES["q001"], r.decision, r.columns, r.rows, con)[0]
+    names = [s.name for s in spans.get_finished_spans()]
+    assert "interpret" in names and names.count("aae.llm_call") == 2
+
+
+def test_gated_loop_keeps_its_own_step_budget(con):
+    from test_agent import interp
+
+    turns = [ctx(id_=f"c{i}") for i in range(3)]
+    agent, _ = make_gated(con, [interp()], turns, max_steps=3)
+    r = agent.ask("q")
+    assert r.stopped == "step_limit" and r.steps == 4  # 1 decision call + 3 loop calls

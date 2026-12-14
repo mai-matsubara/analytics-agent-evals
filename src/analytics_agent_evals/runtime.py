@@ -45,10 +45,11 @@ def build_agent(
             effort=os.environ.get("AAE_EFFORT", "medium"),
             refusal_fallback=refusal_fallback,
         )
-    if agent_kind == "react":
-        from analytics_agent_evals.react import ReactAgent, ReactConfig
+    if agent_kind in ("react", "react_gated"):
+        from analytics_agent_evals.react import GatedReactAgent, ReactAgent, ReactConfig
 
-        return ReactAgent(
+        cls = GatedReactAgent if agent_kind == "react_gated" else ReactAgent
+        return cls(
             llm,  # type: ignore[arg-type]
             connect(data_dir),
             load_schema(),
@@ -56,7 +57,7 @@ def build_agent(
             ReactConfig(context_mode=mode),
         )
     if agent_kind != "workflow":
-        raise ValueError(f"agent_kind must be workflow or react; got {agent_kind!r}")
+        raise ValueError(f"agent_kind must be workflow, react or react_gated; got {agent_kind!r}")
     return AnalyticsAgent(
         llm, connect(data_dir), load_schema(), load_metrics(), AgentConfig(context_mode=mode)
     )
