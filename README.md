@@ -56,7 +56,7 @@ The data is built so that plausible-looking SQL gives the wrong number. Tests as
 
 ## Quickstart
 
-Requires [uv](https://docs.astral.sh/uv/). No API key needed for anything in Phase 1.
+Requires [uv](https://docs.astral.sh/uv/). No API key needed for anything in Phase 1. From Phase 2, live agent runs read `ANTHROPIC_API_KEY` from a local `.env` (git-ignored); tests never call the API.
 
 ```bash
 uv sync
@@ -77,16 +77,17 @@ uv run aae-gold --update     # re-pin evals/expected/, then review the diff
 - [ADR-0002](docs/adr/0002-plain-python-agent-loop.md) Plain Python agent loop, no framework
 - [ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md) Execution-based scoring against a fixed `as_of` date
 - [ADR-0004](docs/adr/0004-model-choice.md) Model choice and eval budget
+- [ADR-0005](docs/adr/0005-opentelemetry-tracing.md) OpenTelemetry tracing from Phase 2
 
 ## Roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
-| 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server | next |
+| 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | next |
 | 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | planned |
 | 4 | Two-stage eval (domain routing, then answer), versioned results report | planned |
-| 5 | Failure triage runner, tracing | optional |
+| 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
 ## Limitations
 
