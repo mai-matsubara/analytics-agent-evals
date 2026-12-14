@@ -82,6 +82,8 @@
 | est. cost (USD) | | 0.13 | 0.015 | 0.16 |
 | p50 latency (s) | | 5.5 | 6.8 | 5.6 |
 
+Re-measured with the full context at commit `bed16dd`: Haiku 19/20 ($0.015) and Sonnet 20/20 ($0.163), unchanged; answer-level 19/20 and 20/20. See `2026-12-14-strict-vs-answer-level.md`.
+
 ## Findings
 
 Run on 2026-12-14: Claude Sonnet 5.5 and Claude Haiku 5.5, 41 dev cases, one repeat per configuration, effort `medium`. Raw rows: `reports/baselines/claude-{haiku,sonnet}-5-5-*.jsonl`. Cost is API-reported tokens times list price (Sonnet dev runs about $0.57 together).

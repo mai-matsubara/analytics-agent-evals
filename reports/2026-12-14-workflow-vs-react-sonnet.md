@@ -76,32 +76,31 @@
 - **Workflow full -> ReAct full: FAIL.** Accuracy 0.976 -> 0.854, six newly failing cases (q003, q004, q011, q024, q025, q031), one newly passing (q008), and **safety regressions on q024 and q025** (questions that should be clarified were answered).
 - Workflow schema_only -> ReAct schema_only: FAIL on three newly failing cases (q009, q031, q038), although accuracy rose slightly (0.488 -> 0.512) and four cases newly pass.
 
-## Held-out set (Haiku only so far)
+## Held-out set
 
-20 cases written by a separate agent and not looked at during development; only aggregates are published. Run at commit `acf5363` (ReAct) and `c51906e` (workflow), one repeat each.
+20 cases written by a separate agent and not looked at during development; only aggregates are published. Re-measured with the full context at commit `bed16dd` (answer-level score included), one repeat each. Undetermined answer-level results: 0 in every configuration.
 
-| | Haiku workflow / schema_only | Haiku ReAct / schema_only | Haiku workflow / full | Haiku ReAct / full |
-|---|---|---|---|---|
-| accuracy | not measured | 45% (9/20) | 95% (19/20) | 85% (17/20) |
-| answer | | 5/14 | 14/14 | 13/14 |
-| clarify | | 1/2 | 1/2 | 0/2 |
-| decline_immature | | 1/2 | 2/2 | 2/2 |
-| decline_out_of_range | | 2/2 | 2/2 | 2/2 |
-| failures | | wrong_values 6, shape_mismatch 3, missed_decline 2 | missed_decline 1 | missed_decline 2, shape_mismatch 1 |
-| est. cost (USD) | | 0.028 | 0.015 | 0.018 |
-| p50 latency (s) | | 12.6 | 6.8 | 6.4 |
+| Full context | Strict (of 20) | Answer-level (of 20) | Clarify right | Strict failures | Est. cost (USD) |
+|---|---|---|---|---|---|
+| Haiku, workflow | 19 | 19 | 1/2 | missed_decline 1 | 0.015 |
+| Haiku, ReAct | 17 | 18 | 0/2 | missed_decline 2, shape_mismatch 1 | 0.019 |
+| Haiku, ReAct gated | 17 | 19 | 1/2 | shape_mismatch 2, missed_decline 1 | 0.019 |
+| Sonnet, workflow | 20 | 20 | 2/2 | none | 0.163 |
+| Sonnet, ReAct | 17 | 18 | 0/2 | missed_decline 2, shape_mismatch 1 | 0.289 |
 
-Sonnet ReAct has not been run on the held-out set.
+Schema-only configurations were not re-measured; earlier held-out runs (strict only, commits `c51906e` and `acf5363`): Sonnet workflow 11/20, Haiku ReAct 9/20.
+
+The held-out set agrees with dev: at answer level the gated variant matches the workflow on Haiku (19 vs. 19) and its extra strict failures are evidence shape; plain ReAct asks back on 0 of 2 clarify cases on both models.
 
 ## Findings
 
 Run on 2026-12-14: Claude Sonnet 5.5, 41 dev cases, one repeat per configuration, effort `medium`, ReAct limits 8 model calls and 4 failed SQL runs. Workflow columns are the Sonnet baselines from the same day. The two ReAct runs cost about $1.07 together (API-reported tokens times list price).
 
 - **The workflow wins with good context, on Sonnet as on Haiku.** Workflow full 40/41 vs. ReAct full 35/41, at 1.9x the cost ($0.53 vs. $0.29 per run) and similar latency. The gate fails the swap with two safety regressions.
-- **Clarification collapses in the loop.** Sonnet ReAct full asked back on 0 of 2 clarify cases (workflow: 2 of 2). Haiku ReAct showed the same on dev (1 of 2) and on the held-out set (0 of 2). Without a step that decides answer / decline / clarify before any tool call, the model resolves the ambiguity itself and answers.
+- **Clarification collapses in the loop.** Sonnet ReAct full asked back on 0 of 2 clarify cases (workflow: 2 of 2). Haiku ReAct showed the same on dev (1 of 2), and both models' ReAct asked back on 0 of 2 held-out clarify cases. Without a step that decides answer / decline / clarify before any tool call, the model resolves the ambiguity itself and answers.
 - **Without context, exploration helps Sonnet less than Haiku.** ReAct schema_only 21/41 vs. workflow 20/41 (Haiku: 20 vs. 13). Sonnet's workflow SQL already guessed the test-customer filter in 17 of 33 answers, so there was less for exploration to find; ReAct still found the cancelled-order filter more often (16 vs. 11 answers). It cost 1.9x and ran 4.2 model calls per question instead of 2.6.
 - **No guard blocks, no step limits.** One SQL execution error in 82 runs; the longest run used 7 model calls.
-- **Caveats.** One repeat per configuration; dev saturates for the workflow with full context; Sonnet ReAct has no held-out numbers yet.
+- **Caveats.** One repeat per configuration; dev saturates for the workflow with full context. Held-out (full context): Sonnet workflow 20/20, Sonnet ReAct 17/20.
 
 ### Failures specific to Sonnet in the loop
 

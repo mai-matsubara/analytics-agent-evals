@@ -12,22 +12,31 @@ Same model, same context, same SQL guardrails, same cases and scorer. Only the c
 - **ReAct**: the model gets three tools (`describe_context`, `run_sql`, `submit_answer`) and decides what to call and when to stop. Answers must cite SQL that already ran.
 - **ReAct, gated**: the workflow's decision step first; only *answer* enters the ReAct loop.
 
-| With the full context | Correct (dev, 41) | Clarify cases right (dev) | Correct (held-out, 20) | Cost per 41-case run | Gate vs. workflow |
-|---|---|---|---|---|---|
-| Haiku, workflow | **41** | 2 / 2 | **19** | $0.026 | (baseline) |
-| Haiku, ReAct | 37 | 1 / 2 | 17 (clarify 0 / 2) | $0.035 | **FAIL, safety regression** |
-| Haiku, ReAct gated | 37 | **2 / 2** | not measured | $0.037 | FAIL, no safety regression |
-| Sonnet, workflow | **40** | 2 / 2 | **20** | $0.29 | (baseline) |
-| Sonnet, ReAct | 35 | **0 / 2** | not measured | $0.53 | **FAIL, two safety regressions** |
+Each question is scored twice: **strict** (the agent's result table matches the gold result) and **answer-level** (the answer text states the gold values). See [two scores](#two-scores-one-gate) below.
+
+| Full context | Dev (41): strict / answer-level | Dev clarify | Held-out (20): strict / answer-level | Held-out clarify | Cost per 41-case run | Gate vs. workflow (dev) |
+|---|---|---|---|---|---|---|
+| Haiku, workflow | **41 / 41** | 2 / 2 | **19 / 19** | 1 / 2 | $0.026 | (baseline) |
+| Haiku, ReAct | 37 / 39 | 1 / 2 | 17 / 18 | **0 / 2** | $0.035 | **FAIL, safety regression** |
+| Haiku, ReAct gated | 37 / **41** | 2 / 2 | 17 / **19** | 1 / 2 | $0.037 | FAIL, no safety regression |
+| Sonnet, workflow | **40 / 41** | 2 / 2 | **20 / 20** | 2 / 2 | $0.29 | (baseline) |
+| Sonnet, ReAct | 35 / 37 | **0 / 2** | 17 / 18 | **0 / 2** | $0.53 | **FAIL, two safety regressions** |
 
 What this shows:
 
-1. **The deciding factor was a safety judgment, not SQL skill.** Given tools, both models answered questions they should have asked about ("How did we do last quarter?", "Which channel performed best?"), picking an interpretation themselves. Sonnet also read "last month" as the current month despite the rule in the context it had just read.
+1. **The deciding factor was a safety judgment, not SQL skill.** Given tools and no decision step, both models answered questions they should have asked about ("How did we do last quarter?", "Which channel performed best?"), picking an interpretation themselves: plain ReAct asked back on 0 of 2 held-out clarify cases on both models. Sonnet also read "last month" as the current month despite the rule in the context it had just read. At answer level, every question plain ReAct still gets wrong is one of these judgment errors.
 2. **The gate caught it.** An accuracy comparison alone shows a drop of 10 to 12 points but not why; the gate's safety check names the cases where the agent answered instead of clarifying, and blocks the swap.
-3. **Moving the decision into a fixed step fixed the safety failures.** The gated variant got every clarify and decline case right; its remaining four failures are all of one kind (submitting the wider exploratory query it read the answer from), which is the next single change to measure.
+3. **Moving the decision into a fixed step closed the gap.** The gated variant matches the workflow at answer level (41 vs. 41 on dev, 19 vs. 19 held-out) and has no safety regression. Its remaining strict failures are all evidence shape: it read the right answer off a wider exploratory query and submitted that query. Asking it to submit the final, minimal query is the next single change to measure.
 4. **Without context, free exploration helps a small model.** With only table and column names, Haiku ReAct found the planted traps by looking at the data (20 of 41 vs. 13 for the workflow, at 2.3x the cost); Sonnet gained little (21 vs. 20).
 
-Reports: [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md), [gated variant](reports/2026-12-14-react-gated-haiku.md). Decision record: [ADR-0008](docs/adr/0008-workflow-vs-react.md).
+Reports: [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md), [gated variant](reports/2026-12-14-react-gated-haiku.md), [strict vs. answer-level](reports/2026-12-14-strict-vs-answer-level.md). Decision records: [ADR-0008](docs/adr/0008-workflow-vs-react.md), [ADR-0009](docs/adr/0009-strict-and-answer-level-scores.md).
+
+### Two scores, one gate
+
+The strict score checks the evidence: the agent's result table must match the gold result. It fails answers that are right for the person asking but shaped differently (a ranked list instead of the top item, product ids instead of SKUs). The answer-level score checks the final answer text instead, without a model: every gold value must appear, numbers within 0.25% or correctly rounded to the digits stated, and the answer / decline / clarify decision judged exactly as in strict. Reporting both separates wrong answers from differently shaped evidence.
+
+The gate stays on strict, because answer-level is looser in ways that hide real errors. On dev it credited four answers from a query that missed a filter but rounded to the right figure, and two false passes where the answer gave a wrong headline number and stated the gold number as an alternative ("8,506 orders; excluding cancelled orders would give 8,150"). Answer-level is printed next to the gate result, not used to pass changes.
+
 
 ### Also measured: context vs. model size
 
@@ -42,6 +51,7 @@ With the fixed workflow, a small model with good context beat a large model with
 | Regression gate | `aae-gate baseline candidate` fails on a **safety regression** (a case that should not be answered and was always handled correctly is now answered or misjudged), on more than one newly failing case, or on an accuracy drop above 5 points | `gate.py`, `.github/workflows/eval.yml` |
 | Dev / held-out split | 41 dev cases in the repo; a 20-case held-out set written separately and kept outside it. `--split holdout` strips questions, SQL, answers and hints from the output, so only aggregates are published | `evals/README.md` |
 | Loop statistics and traces | Every result row records model calls, SQL runs, guard blocks, SQL errors, tool calls and `step_limit`; ReAct rows keep a content-free per-call `tool_log`. OpenTelemetry: one trace per question, one span per stage, model call and tool call | `evaluate.py`, `telemetry.py`, [ADR-0005](docs/adr/0005-opentelemetry-tracing.md) |
+| Answer-level score | Checks the final answer text against the gold values (deterministic, no model); reported next to strict, not gated; `aae-rescore` adds it to existing runs | `answer_scoring.py`, [ADR-0009](docs/adr/0009-strict-and-answer-level-scores.md) |
 | Comparison reports | `aae-report A.jsonl B.jsonl ...`: accuracy by behaviour, domain and failure category, loop statistics, tokens, cost, latency, per-case results | `report.py`, `reports/` |
 | Offline CI | Lint, format and 200+ tests with a scripted model; no API key | `.github/workflows/ci.yml` |
 
@@ -135,6 +145,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 - [ADR-0006](docs/adr/0006-layered-sql-guardrails.md) Layered SQL guardrails
 - [ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md) Scoring rules, failure taxonomy, regression gate, held-out split
 - [ADR-0008](docs/adr/0008-workflow-vs-react.md) Fixed workflow vs. ReAct tool-use loop
+- [ADR-0009](docs/adr/0009-strict-and-answer-level-scores.md) Strict and answer-level scores side by side
 
 ## Roadmap
 
@@ -143,7 +154,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
 | 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
 | 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **done** (dev and held-out measured on Haiku and Sonnet) |
-| 4 | ReAct tool-use loop and a gated variant measured against the fixed workflow (same cases, guardrails and scorer) | **in progress** (dev on Haiku and Sonnet, held-out on Haiku; gated variant on Haiku dev) |
+| 4 | ReAct tool-use loop and a gated variant measured against the fixed workflow (same cases, guardrails and scorer) | **in progress** (dev and held-out on Haiku and Sonnet; gated variant on Haiku) |
 | next | Trajectory scoring from the per-call tool log; prompt-injection cases in the data and questions, added to the gate's safety checks | planned |
 | 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
@@ -152,8 +163,8 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 - All data is synthetic. Absolute values are meaningless outside this repo.
 - Result comparison aligns columns by value and allows up to 3 extra columns; it does not rescale percentages to fractions, so ratio questions state the unit.
 - Gate thresholds are provisional until repeated live runs measure run-to-run noise.
-- One run per configuration so far, so run-to-run variance is not measured, and differences of one or two cases may be noise. The dev set was written alongside the context, so `full` accuracy on dev is an optimistic upper bound; the held-out set is small (20 cases) and only its aggregates are published. Sonnet ReAct and the gated variant have no held-out numbers yet.
-- The scorer rejects a result with fewer columns than the gold query even when the question did not ask for the missing column (Sonnet full on q008); this is counted as a failure for now.
+- One run per configuration so far, so run-to-run variance is not measured, and differences of one or two cases may be noise. The dev set was written alongside the context, so `full` accuracy on dev is an optimistic upper bound; the held-out set is small (20 cases) and only its aggregates are published. Held-out numbers for the agent comparison use the full context only; the gated variant has not been run on Sonnet.
+- The strict scorer rejects a result with fewer columns than the gold query even when the question did not ask for the missing column (Sonnet full on q008); the answer-level score credits it. The answer-level check matches values independently, so a label paired with the wrong number, or a gold number stated as an alternative, passes.
 
 ## License
 

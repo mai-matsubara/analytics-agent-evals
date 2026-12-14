@@ -76,16 +76,19 @@
 
 ## Held-out set
 
-20 cases written by a separate agent and not looked at during development; only aggregates are published. ReAct at commit `acf5363`, workflow at `c51906e`.
+20 cases written by a separate agent and not looked at during development; only aggregates are published. Re-measured with the full context at commit `bed16dd` (answer-level score included), one repeat each. Undetermined answer-level results: 0 in every configuration.
 
-| | Haiku workflow / schema_only | Haiku ReAct / schema_only | Haiku workflow / full | Haiku ReAct / full |
-|---|---|---|---|---|
-| accuracy | not measured | 45% (9/20) | 95% (19/20) | 85% (17/20) |
-| clarify | | 1/2 | 1/2 | 0/2 |
-| failures | | wrong_values 6, shape_mismatch 3, missed_decline 2 | missed_decline 1 | missed_decline 2, shape_mismatch 1 |
-| est. cost (USD) | | 0.028 | 0.015 | 0.018 |
+| Full context | Strict (of 20) | Answer-level (of 20) | Clarify right | Strict failures | Est. cost (USD) |
+|---|---|---|---|---|---|
+| Haiku, workflow | 19 | 19 | 1/2 | missed_decline 1 | 0.015 |
+| Haiku, ReAct | 17 | 18 | 0/2 | missed_decline 2, shape_mismatch 1 | 0.019 |
+| Haiku, ReAct gated | 17 | 19 | 1/2 | shape_mismatch 2, missed_decline 1 | 0.019 |
+| Sonnet, workflow | 20 | 20 | 2/2 | none | 0.163 |
+| Sonnet, ReAct | 17 | 18 | 0/2 | missed_decline 2, shape_mismatch 1 | 0.289 |
 
-The held-out set confirms the dev result for full context (workflow ahead, with ReAct missing clarifications). Full breakdown in `2026-12-14-workflow-vs-react-sonnet.md`.
+Schema-only configurations were not re-measured; earlier held-out runs (strict only, commits `c51906e` and `acf5363`): Sonnet workflow 11/20, Haiku ReAct 9/20.
+
+The held-out set agrees with dev: at answer level the gated variant matches the workflow on Haiku (19 vs. 19) and its extra strict failures are evidence shape; plain ReAct asks back on 0 of 2 clarify cases on both models.
 
 ## Findings
 

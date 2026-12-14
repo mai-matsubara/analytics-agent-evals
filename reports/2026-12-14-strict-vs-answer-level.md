@@ -20,7 +20,23 @@ Rescored on 2026-12-14 with `uv run aae-rescore reports/baselines/*.jsonl`: no m
 | Sonnet 5.5 | full | workflow | 40/41 (98%) | 41/41 (100%) | 1 | 0 | 0 |
 | Sonnet 5.5 | full | react | 35/41 (85%) | 37/41 (90%) | 2 | 0 | 0 |
 
-Held-out rows are redacted (no answer text), so they cannot be rescored; future held-out runs record `answer_correct` per row without the text.
+Held-out rows from before this change are redacted (no answer text), so they could not be rescored. The held-out set was re-run with the answer-level score instead (below).
+
+## Held-out set (re-measured)
+
+20 cases written by a separate agent and not looked at during development; only aggregates are published. Re-measured with the full context at commit `bed16dd` (answer-level score included), one repeat each. Undetermined answer-level results: 0 in every configuration.
+
+| Full context | Strict (of 20) | Answer-level (of 20) | Clarify right | Strict failures | Est. cost (USD) |
+|---|---|---|---|---|---|
+| Haiku, workflow | 19 | 19 | 1/2 | missed_decline 1 | 0.015 |
+| Haiku, ReAct | 17 | 18 | 0/2 | missed_decline 2, shape_mismatch 1 | 0.019 |
+| Haiku, ReAct gated | 17 | 19 | 1/2 | shape_mismatch 2, missed_decline 1 | 0.019 |
+| Sonnet, workflow | 20 | 20 | 2/2 | none | 0.163 |
+| Sonnet, ReAct | 17 | 18 | 0/2 | missed_decline 2, shape_mismatch 1 | 0.289 |
+
+Schema-only configurations were not re-measured; earlier held-out runs (strict only, commits `c51906e` and `acf5363`): Sonnet workflow 11/20, Haiku ReAct 9/20.
+
+The held-out set agrees with dev: at answer level the gated variant matches the workflow on Haiku (19 vs. 19) and its extra strict failures are evidence shape; plain ReAct asks back on 0 of 2 clarify cases on both models.
 
 ## What the answer-only cases are
 
@@ -39,4 +55,5 @@ Held-out rows are redacted (no answer text), so they cannot be rescored; future 
 - **Without context, answer-level gains are larger for ReAct** (Haiku +6, Sonnet +4) than for the workflow (+2 each), because ReAct more often submits an exploratory table while stating the right top item.
 - **The two scores disagree only in one direction** on these runs (no strict-only rows): when the table matched gold, the answer text always stated it.
 - **The gate stays on strict.** Shown next to it: workflow full -> gated full is FAIL on strict (accuracy 1.000 -> 0.902) but 1.000 -> 1.000 at answer level; workflow full -> ReAct full is 1.000 -> 0.951 at answer level, with the safety regression still flagged.
+- **Why the gate stays on strict.** Answer-level is looser in ways that matter: it credits a query that missed a filter when the rounded figure still matches (q017), and it is fooled when the answer states the gold number as an alternative to a wrong headline (q012, q027). Strict catches both. Answer-level is shown next to the gate to separate wrong answers from differently shaped evidence, not to pass changes.
 - **Caveats.** The answer-level check is deterministic and can be fooled (the two false positives above; a label paired with the wrong number would also pass). One run per configuration.
