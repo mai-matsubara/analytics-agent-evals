@@ -66,7 +66,9 @@ metrics:
     caveats:
       - Lines with no return contribute zero returned units (LEFT JOIN returns).
       - Partial returns count only the returned units.
-      - A cohort is mature only if its last order date is at least maturity_days before as_of; otherwise do not report the rate as final.
+      - "Maturity: a cohort is final only if its last order date <= as_of - maturity_days. Example: with as_of 2026-11-30 and 30 days, cohorts ending on or before 2026-10-31 are final (October is final; November is not)."
+      - "If any part of the requested cohort is not final, decline: do not give a provisional or partial rate."
+
 
   order_return_rate:
     domain: sales_returns
@@ -77,6 +79,18 @@ metrics:
     maturity_days: 30
     unit: ratio
     columns: [orders.order_id, returns.order_item_id, orders.order_date]
+
+  returned_units:
+    domain: sales_returns
+    description: >
+      Units returned, dated by when the return was made (return_date), not by when
+      the order was placed. Use for questions about returns in a period, such as
+      top return reasons.
+    formula: "SUM(returns.quantity)"
+    date_column: returns.return_date
+    filters: [exclude_test_customers, valid_returns]
+    unit: units
+    columns: [returns.quantity, returns.return_date, returns.reason_code]
 
   refund_amount:
     domain: sales_returns

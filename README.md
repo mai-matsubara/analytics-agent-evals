@@ -21,7 +21,7 @@ This project treats those as the core problem: define the metrics precisely, pin
 | Piece | Where | What it does |
 |---|---|---|
 | Synthetic warehouse | `src/analytics_agent_evals/datagen.py` | Seeded generator for 9 tables in 3 domains (sales & returns, inventory, marketing), ~33k orders, `as_of` 2026-11-30, with planted traps ([ADR-0001](docs/adr/0001-synthetic-data.md)) |
-| Semantic context | `context/schema.yaml`, `context/metrics.yaml` | Table grain, column meanings, joins, and 8 metric definitions with filters, date columns and maturity rules |
+| Semantic context | `context/schema.yaml`, `context/metrics.yaml` | Table grain, column meanings, joins, and 9 metric definitions with filters, date columns and maturity rules |
 | Eval cases | `evals/cases/dev.jsonl` | 10 questions with resolved time windows and expected behaviour (`answer` or `decline_immature`) |
 | Gold SQL + pinned results | `evals/gold_sql/`, `evals/expected/` | Reference queries and their results, plus a data fingerprint |
 | Result comparison | `src/analytics_agent_evals/results.py` | Normalizes and compares result sets by value ([ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md)) |
@@ -59,10 +59,10 @@ The data is built so that plausible-looking SQL gives the wrong number. Tests as
 |---|---|---|
 | q001 | Net revenue in October 2026 | test-account and cancellation filters |
 | q002 | Unit return rate by category, October cohort | join to returns, rejected returns |
-| q003 | Category whose return rate rose most, Sep → Oct | comparison, planted signal |
+| q003 | Category whose return rate rose most, Sep → Oct (category and change) | comparison, planted signal |
 | q004 | Order return rate "last month" | relative time against `as_of` |
-| q005 | Top 5 return reasons by units, Q3 | return-date window, ordered top-k |
-| q006 | AOV by channel, "last 7 days" | relative time, ratio metric |
+| q005 | Top 5 return reasons by units, returns made in Q3 | return-date window (`returned_units`), ordered top-k |
+| q006 | AOV by storefront channel, "last 7 days" | relative time, ratio metric |
 | q007 | Stockout rate by warehouse region, November | inventory domain |
 | q008 | Products out of stock in every warehouse on 11-30 | set condition |
 | q009 | ROAS by marketing channel, October | cross-domain join, period alignment |

@@ -215,8 +215,8 @@ def render_full(schema: Schema, metrics: Metrics, domain: str | None = None) -> 
         out.append(f"- filters: {', '.join(m.filters) or 'none'}")
         if m.maturity_days:
             out.append(
-                f"- maturity: a cohort is final only if its last date is at least "
-                f"{m.maturity_days} days before as_of"
+                f"- maturity: a cohort is final only if its last date <= as_of - "
+                f"{m.maturity_days} days; decline (no provisional value) if it is not final"
             )
         for c in m.caveats:
             out.append(f"- caveat: {c}")
