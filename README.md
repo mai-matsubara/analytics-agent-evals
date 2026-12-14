@@ -4,6 +4,8 @@
 
 ![How a change to the agent is evaluated before it ships: eval cases run through the agent and SQL guardrails; a deterministic scorer checks behaviour, a strict result match and an answer-level match; a regression gate passes or blocks the change; every question is traced.](docs/img/harness-overview.svg)
 
+**▶ [30-second demo: the agent as an MCP tool in Claude Desktop](#mcp-server)**
+
 > **Status: Phase 4 of 5.** Two agent designs (a fixed workflow and a ReAct tool-use loop) and two models (Claude Haiku 5.5, Claude Sonnet 5.5) measured on 41 dev cases and a 20-case held-out set. One run per configuration so far. Everything except live model runs works offline.
 
 ## The headline result: fixed workflow vs. ReAct
@@ -122,6 +124,13 @@ uv run aae-gate   reports/baselines/claude-haiku-5-5-full.jsonl reports/baseline
 ```
 
 ### MCP server
+
+*30-second demo in Claude Desktop (no sound): a clear question, an ambiguous one that it asks back on, then the answer once the user picks.*
+
+
+https://github.com/user-attachments/assets/e6911eda-cb58-4468-b9c5-d4098e0e0486
+
+
 
 ```bash
 claude mcp add analytics-agent-evals -- uv --directory /path/to/analytics-agent-evals run aae-mcp
