@@ -13,6 +13,8 @@ Categories:
 - ``wrong_decline_type``: declined/clarified, but not the way the case expects
 - ``no_valid_sql``: every SQL attempt was rejected by the guard or failed to run
 - ``model_error``: the model call failed (API error, refusal, unparsable output)
+- ``step_limit``: the ReAct loop hit its model-call or failed-SQL limit, or stopped
+  without submitting (ADR-0008)
 - ``shape_mismatch``: wrong number of rows or columns (often grain or join errors)
 - ``wrong_values``: right shape, wrong numbers or labels
 """
@@ -32,6 +34,7 @@ CATEGORIES = (
     "wrong_decline_type",
     "no_valid_sql",
     "model_error",
+    "step_limit",
     "shape_mismatch",
     "wrong_values",
 )
@@ -87,6 +90,8 @@ def score_result(
     want = case.expected_behavior.value
 
     if decision == "error":
+        if result.get("stopped") == "step_limit":
+            return Score(False, "step_limit", result.get("error") or "", [])
         errors = result.get("attempt_errors") or []
         if errors and result.get("attempts", 0) > 0:
             return Score(False, "no_valid_sql", result.get("error") or "", [])

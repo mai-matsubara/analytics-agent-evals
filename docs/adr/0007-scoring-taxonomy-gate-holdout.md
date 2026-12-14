@@ -24,6 +24,7 @@ Score deterministically by behaviour and executed result, classify every failure
 | `wrong_decline_type` | declined, but not the way the case expects |
 | `no_valid_sql` | every SQL attempt was blocked by the guard or failed to run |
 | `model_error` | the model call itself failed |
+| `step_limit` | the ReAct loop hit a limit or stopped without submitting (added by [ADR-0008](0008-workflow-vs-react.md)) |
 | `shape_mismatch` | wrong number of rows or columns |
 | `wrong_values` | right shape, wrong values |
 

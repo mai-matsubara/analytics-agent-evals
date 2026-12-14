@@ -6,7 +6,11 @@ GenAI semantic-convention attributes (``gen_ai.request.model``,
 ``gen_ai.usage.input_tokens`` / ``output_tokens`` / cache reads and writes), and
 that span nests under whichever agent stage span is current.
 
-``ScriptedLLM`` replays canned outputs so every test runs offline.
+``chat`` is the tool-use entry point for the ReAct agent: it sends tool
+definitions and returns the raw content blocks (text, thinking, tool_use) so the
+caller can replay them unchanged on the next turn.
+
+``ScriptedLLM`` and ``ScriptedToolLLM`` replay canned outputs so every test runs offline.
 """
 
 from __future__ import annotations
@@ -65,6 +69,40 @@ class LLMResponse[T]:
     request_id: str | None = None
 
 
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    input: dict[str, Any]
+
+
+@dataclass
+class ChatResponse:
+    content: list[Any]  # raw blocks, replayed unchanged as the assistant turn
+    tool_calls: list[ToolCall]
+    text: str
+    model: str
+    stop_reason: str | None
+    usage: Usage = field(default_factory=Usage)
+
+
+def _block_get(block: Any, key: str) -> Any:
+    return block.get(key) if isinstance(block, dict) else getattr(block, key, None)
+
+
+def split_blocks(content: list[Any]) -> tuple[list[ToolCall], str]:
+    calls, texts = [], []
+    for b in content:
+        kind = _block_get(b, "type")
+        if kind == "tool_use":
+            calls.append(
+                ToolCall(_block_get(b, "id"), _block_get(b, "name"), _block_get(b, "input") or {})
+            )
+        elif kind == "text":
+            texts.append(_block_get(b, "text") or "")
+    return calls, "\n".join(texts)
+
+
 class RefusalError(RuntimeError):
     """The model declined the request (stop_reason == 'refusal')."""
 
@@ -75,6 +113,23 @@ class LLM(Protocol):
     def parse(
         self, *, system: str, messages: list[dict[str, Any]], output_type: type[T]
     ) -> LLMResponse[T]: ...
+
+
+class ToolLLM(Protocol):
+    model: str
+
+    def chat(
+        self, *, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> ChatResponse: ...
+
+
+def _usage(u: Any) -> Usage:
+    return Usage(
+        input_tokens=u.input_tokens or 0,
+        output_tokens=u.output_tokens or 0,
+        cache_read_input_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
+        cache_creation_input_tokens=getattr(u, "cache_creation_input_tokens", 0) or 0,
+    )
 
 
 class AnthropicLLM:
@@ -114,13 +169,7 @@ class AnthropicLLM:
         else:
             resp = self.client.messages.parse(**kwargs)
 
-        u = resp.usage
-        usage = Usage(
-            input_tokens=u.input_tokens or 0,
-            output_tokens=u.output_tokens or 0,
-            cache_read_input_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
-            cache_creation_input_tokens=getattr(u, "cache_creation_input_tokens", 0) or 0,
-        )
+        usage = _usage(resp.usage)
         if resp.stop_reason == "refusal":
             details = getattr(resp, "stop_details", None)
             raise RefusalError(f"model declined: {getattr(details, 'category', None)}")
@@ -130,6 +179,39 @@ class AnthropicLLM:
             stop_reason=resp.stop_reason,
             usage=usage,
             request_id=getattr(resp, "_request_id", None),
+        )
+
+    def chat(
+        self, *, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> ChatResponse:
+        kwargs: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            # Tools + system are the stable prefix; the top-level marker also caches
+            # the growing conversation up to its last block on every turn.
+            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            "tools": tools,
+            "messages": messages,
+            "cache_control": {"type": "ephemeral"},
+            "output_config": {"effort": self.effort},
+        }
+        if self.refusal_fallback:
+            resp = self.client.beta.messages.create(
+                betas=[_FALLBACK_BETA], fallbacks="default", **kwargs
+            )
+        else:
+            resp = self.client.messages.create(**kwargs)
+        if resp.stop_reason == "refusal":
+            details = getattr(resp, "stop_details", None)
+            raise RefusalError(f"model declined: {getattr(details, 'category', None)}")
+        calls, text = split_blocks(resp.content)
+        return ChatResponse(
+            content=list(resp.content),
+            tool_calls=calls,
+            text=text,
+            model=resp.model,
+            stop_reason=resp.stop_reason,
+            usage=_usage(resp.usage),
         )
 
 
@@ -154,5 +236,35 @@ class ScriptedLLM:
             parsed=out,
             model=self.model,
             stop_reason="end_turn",
+            usage=Usage(input_tokens=100, output_tokens=20),
+        )
+
+
+class ScriptedToolLLM:
+    """Offline stand-in for ``chat``: each script entry is one assistant turn.
+
+    An entry is a list of content blocks as dicts, e.g.
+    ``[{"type": "tool_use", "id": "t1", "name": "run_sql", "input": {"sql": "..."}}]``.
+    """
+
+    def __init__(self, script: list[list[dict[str, Any]]], model: str = "scripted") -> None:
+        self.model = model
+        self.script = list(script)
+        self.calls: list[dict[str, Any]] = []
+
+    def chat(
+        self, *, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> ChatResponse:
+        self.calls.append({"system": system, "messages": list(messages), "tools": tools})
+        if not self.script:
+            raise AssertionError("ScriptedToolLLM ran out of turns")
+        content = self.script.pop(0)
+        calls, text = split_blocks(content)
+        return ChatResponse(
+            content=content,
+            tool_calls=calls,
+            text=text,
+            model=self.model,
+            stop_reason="tool_use" if calls else "end_turn",
             usage=Usage(input_tokens=100, output_tokens=20),
         )

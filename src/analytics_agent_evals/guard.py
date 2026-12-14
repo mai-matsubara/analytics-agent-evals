@@ -85,7 +85,7 @@ def check_sql(sql: str, allowed_tables: set[str]) -> str:
         raise GuardError("empty SQL")
     try:
         statements = [s for s in sqlglot.parse(sql, read="duckdb") if s is not None]
-    except sqlglot.errors.ParseError as e:
+    except sqlglot.errors.SqlglotError as e:  # ParseError and TokenError
         raise GuardError(f"parse error: {str(e).splitlines()[0]}") from e
     if len(statements) != 1:
         raise GuardError(f"expected exactly one statement, got {len(statements)}")

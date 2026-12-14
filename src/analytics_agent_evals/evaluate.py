@@ -40,6 +40,7 @@ _HOLDOUT_REDACT = (
     "rows",
     "answer",
     "attempt_errors",
+    "tool_sequence",
     "error",
     "fail_reason",
     "hints",
@@ -122,6 +123,21 @@ def run_eval(
     return rows
 
 
+def _steps(r: dict[str, Any]) -> int:
+    # Rows written before loop statistics existed still list one model per call.
+    return r.get("steps") or len(r.get("served_models") or [])
+
+
+def _sql_runs(r: dict[str, Any]) -> int:
+    return r["sql_runs"] if "sql_runs" in r else r.get("attempts", 0)
+
+
+def _count_errors(r: dict[str, Any], prefix: str, field: str) -> int:
+    if field in r:
+        return r[field]
+    return sum(e.startswith(prefix) for e in r.get("attempt_errors") or [])
+
+
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     if not rows:
         return {"cases": 0}
@@ -137,8 +153,11 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         return round(sum(r["correct"] for r in sub) / len(sub), 4) if sub else None
 
     latencies = sorted(r["latency_ms"] for r in rows)
+    steps = [_steps(r) for r in rows]
+    react = [r for r in rows if r.get("read_context") is not None]
     return {
         "model": model,
+        "agent_kind": rows[0].get("agent_kind", "workflow"),
         "context_mode": rows[0]["context_mode"],
         "split": rows[0].get("split"),
         "cases": len(by_case),
@@ -156,6 +175,13 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "fail_categories": dict(Counter(r["fail_category"] for r in rows if r["fail_category"])),
         "aligned_passes": sum(1 for r in rows if r.get("aligned")),
+        "mean_steps": round(sum(steps) / len(steps), 2),
+        "max_steps": max(steps),
+        "sql_runs": sum(_sql_runs(r) for r in rows),
+        "guard_blocks": sum(_count_errors(r, "GuardError", "guard_blocks") for r in rows),
+        "sql_errors": sum(_count_errors(r, "ExecutionError", "sql_errors") for r in rows),
+        "step_limit": sum(1 for r in rows if r.get("stopped") == "step_limit"),
+        "read_context": sum(1 for r in react if r["read_context"]) if react else None,
         "usage": total.__dict__,
         "est_cost_usd": round(total.cost_usd(model) or 0.0, 4),
         "p50_latency_ms": latencies[len(latencies) // 2],
@@ -180,6 +206,12 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Run eval cases against the live agent (uses the API).")
     p.add_argument("--model", default=None, help="default: AAE_MODEL or claude-sonnet-5-5")
     p.add_argument("--context-mode", choices=["schema_only", "full"], default="full")
+    p.add_argument(
+        "--agent",
+        choices=["workflow", "react"],
+        default="workflow",
+        help="fixed workflow (default) or ReAct tool-use loop (ADR-0008)",
+    )
     p.add_argument("--cases", type=Path, default=REPO_ROOT / "evals" / "cases" / "dev.jsonl")
     p.add_argument("--split", choices=["dev", "holdout"], default="dev")
     p.add_argument("--ids", nargs="*", help="only these case ids")
@@ -187,12 +219,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, default=None)
     args = p.parse_args(argv)
 
-    agent = build_agent(model=args.model, context_mode=args.context_mode)
+    agent = build_agent(model=args.model, context_mode=args.context_mode, agent_kind=args.agent)
     cases = load_cases(args.cases)
     if args.ids:
         cases = [c for c in cases if c.id in set(args.ids)]
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
-    run_id = f"{stamp}-{agent.llm.model}-{args.context_mode}-{args.split}"
+    kind = "" if args.agent == "workflow" else f"-{args.agent}"
+    run_id = f"{stamp}-{agent.llm.model}-{args.context_mode}{kind}-{args.split}"
     rows = run_eval(agent, cases, run_id, split=args.split, repeats=args.repeats)
     telemetry.flush()
 

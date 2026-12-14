@@ -123,12 +123,28 @@ class AgentResult:
     prompt_version: str = PROMPT_VERSION
     trace_id: str | None = None
     latency_ms: int = 0
+    # Loop statistics, comparable across the workflow and the ReAct agent (ADR-0008)
+    agent_kind: str = "workflow"
+    steps: int = 0  # model calls
+    sql_runs: int = 0  # SQL statements submitted to the guard
+    guard_blocks: int = 0  # rejected by the guard before execution
+    sql_errors: int = 0  # passed the guard, failed or timed out when executed
+    tool_calls: dict[str, int] = field(default_factory=dict)
+    tool_sequence: list[str] = field(default_factory=list)
+    # ReAct only: one entry per tool call, content-free (no SQL or answer text) so it
+    # survives held-out redaction: step, tool, argument summary, outcome.
+    tool_log: list[dict[str, Any]] = field(default_factory=list)
+    read_context: bool | None = None  # ReAct only: did the model call describe_context
+    stopped: str | None = None  # "step_limit" when a loop limit ended the run
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 class AnalyticsAgent:
+    agent_kind = "workflow"
+    prompt_version = PROMPT_VERSION
+
     def __init__(
         self,
         llm: LLM,
@@ -243,12 +259,15 @@ class AnalyticsAgent:
             model=self.llm.model,
             context_mode=self.config.context_mode.value,
             context_version=self.context_version,
+            prompt_version=self.prompt_version,
+            agent_kind=self.agent_kind,
         )
         start = time.perf_counter()
         attrs = {
+            "aae.agent_kind": self.agent_kind,
             "aae.context_mode": r.context_mode,
             "aae.context_version": r.context_version,
-            "aae.prompt_version": PROMPT_VERSION,
+            "aae.prompt_version": self.prompt_version,
             "gen_ai.request.model": self.llm.model,
             **span_attributes,
         }
@@ -261,8 +280,15 @@ class AnalyticsAgent:
                 r.error = f"{type(e).__name__}: {e}"
                 root.set_status(telemetry.Status(telemetry.StatusCode.ERROR, r.error))
             r.latency_ms = int((time.perf_counter() - start) * 1000)
+            r.steps = len(r.served_models)
+            r.guard_blocks = sum(e.startswith("GuardError") for e in r.attempt_errors)
+            r.sql_errors = sum(e.startswith("ExecutionError") for e in r.attempt_errors)
+            if self.agent_kind == "workflow":
+                r.sql_runs = r.attempts
             root.set_attribute("aae.decision", r.decision)
             root.set_attribute("aae.attempts", r.attempts)
+            root.set_attribute("aae.steps", r.steps)
+            root.set_attribute("aae.guard_blocks", r.guard_blocks)
             root.set_attribute("aae.usage.input_tokens", r.usage.input_tokens)
             root.set_attribute("aae.usage.output_tokens", r.usage.output_tokens)
         return r

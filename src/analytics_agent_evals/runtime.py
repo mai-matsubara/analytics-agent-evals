@@ -29,6 +29,7 @@ def build_agent(
     data_dir: Path | None = None,
     llm: LLM | None = None,
     refusal_fallback: bool = False,
+    agent_kind: str = "workflow",
 ) -> AnalyticsAgent:
     load_dotenv()  # ANTHROPIC_API_KEY and AAE_* / OTEL_* settings from a local .env
     telemetry.setup_tracing()
@@ -44,6 +45,18 @@ def build_agent(
             effort=os.environ.get("AAE_EFFORT", "medium"),
             refusal_fallback=refusal_fallback,
         )
+    if agent_kind == "react":
+        from analytics_agent_evals.react import ReactAgent, ReactConfig
+
+        return ReactAgent(
+            llm,  # type: ignore[arg-type]
+            connect(data_dir),
+            load_schema(),
+            load_metrics(),
+            ReactConfig(context_mode=mode),
+        )
+    if agent_kind != "workflow":
+        raise ValueError(f"agent_kind must be workflow or react; got {agent_kind!r}")
     return AnalyticsAgent(
         llm, connect(data_dir), load_schema(), load_metrics(), AgentConfig(context_mode=mode)
     )

@@ -16,7 +16,7 @@ from analytics_agent_evals.scoring import CATEGORIES
 
 def _label(rows: list[dict[str, Any]]) -> str:
     r = rows[0]
-    return f"{r['model']} / {r['context_mode']}"
+    return f"{r['model']} / {r['context_mode']} / {r.get('agent_kind', 'workflow')}"
 
 
 def _pct(x: float | None) -> str:
@@ -50,6 +50,14 @@ def render(runs: list[list[dict[str, Any]]]) -> str:
             f"{s['usage']['input_tokens'] + s['usage']['cache_read_input_tokens'] + s['usage']['cache_creation_input_tokens']:,} / {s['usage']['output_tokens']:,}"
             for s in sums
         ],
+    )
+    row("model calls: mean / max", [f"{s['mean_steps']:.1f} / {s['max_steps']}" for s in sums])
+    row("SQL runs", [str(s["sql_runs"]) for s in sums])
+    row("guard blocks / SQL errors", [f"{s['guard_blocks']} / {s['sql_errors']}" for s in sums])
+    row("step_limit", [str(s["step_limit"]) for s in sums])
+    row(
+        "read context (cases)",
+        ["-" if s["read_context"] is None else str(s["read_context"]) for s in sums],
     )
     row("est. cost (USD)", [f"{s['est_cost_usd']:.4f}" for s in sums])
     row(

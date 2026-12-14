@@ -43,11 +43,19 @@ This project treats those as the core problem: define the metrics precisely, pin
 
 | Piece | Where | What it does |
 |---|---|---|
-| Scorer | `src/analytics_agent_evals/scoring.py`, `results.py` | Behaviour match, then value-based result comparison with bounded column alignment; 7 failure categories plus SQL-diff hints ([ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md)) |
+| Scorer | `src/analytics_agent_evals/scoring.py`, `results.py` | Behaviour match, then value-based result comparison with bounded column alignment; 8 failure categories plus SQL-diff hints ([ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md), [ADR-0008](docs/adr/0008-workflow-vs-react.md)) |
 | Any case file | `aae-eval --cases <file>` | Gold SQL resolves relative to the case file, so a held-out set can live outside the repo; `--split holdout` redacts content from the output |
 | Repeats | `aae-eval --repeats N` | Runs each case N times; the summary reports always-correct and flaky cases |
 | Regression gate | `aae-gate baseline.jsonl candidate.jsonl` | Fails on safety regressions, new failures or an accuracy drop |
 | Comparison report | `aae-report A.jsonl B.jsonl` | Markdown table: accuracy by behaviour, domain and failure category, tokens, cost, latency, per-case results |
+
+### Fixed workflow vs. ReAct (Phase 4)
+
+| Piece | Where | What it does |
+|---|---|---|
+| ReAct agent | `src/analytics_agent_evals/react.py`, `aae-eval --agent react` | The model calls `describe_context`, `run_sql` and `submit_answer` itself; same guardrails, context and scorer as the workflow; answers must cite SQL that already ran; limits of 8 model calls and 4 failed queries ([ADR-0008](docs/adr/0008-workflow-vs-react.md)) |
+| Loop statistics | every result row | Model calls, SQL runs, guard blocks, SQL errors, tool calls, whether context was read, `step_limit`; ReAct rows also keep a content-free per-call `tool_log` |
+| First comparison | [report](reports/2026-12-14-workflow-vs-react-haiku.md) | Haiku 5.5 on dev: with full context the workflow scores 41/41 and ReAct 37/41 (the gate fails the swap on a safety regression); with schema only ReAct scores 20/41 vs. 13/41 by exploring the data, at 2.3x the cost |
 
 ### The traps
 
@@ -101,6 +109,7 @@ uv run aae-gold --update     # re-pin evals/expected/, then review the diff
 cp .env.example .env         # put ANTHROPIC_API_KEY in .env
 uv run aae-eval --context-mode schema_only --model claude-haiku-5-5   # baseline
 uv run aae-eval --context-mode full                                   # Sonnet 5.5, full context
+uv run aae-eval --context-mode full --agent react                     # ReAct tool-use loop (ADR-0008)
 ```
 
 Each run writes `reports/runs/<run_id>.jsonl` (one row per case, with `trace_id`) and prints accuracy, tokens and an estimated cost.
@@ -132,6 +141,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 - [ADR-0005](docs/adr/0005-opentelemetry-tracing.md) OpenTelemetry tracing from Phase 2
 - [ADR-0006](docs/adr/0006-layered-sql-guardrails.md) Layered SQL guardrails
 - [ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md) Scoring rules, failure taxonomy, regression gate, held-out split
+- [ADR-0008](docs/adr/0008-workflow-vs-react.md) Fixed workflow vs. ReAct tool-use loop
 
 ## Roadmap
 
@@ -140,7 +150,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
 | 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
 | 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **done** (dev and held-out measured on Haiku and Sonnet) |
-| 4 | Two-stage eval (domain routing, then answer), versioned results report | planned |
+| 4 | ReAct tool-use loop measured against the fixed workflow (same cases, guardrails and scorer; tool calls, guard blocks and step limits reported) | **in progress** (built; Haiku dev measured; Sonnet and held-out pending) |
 | 5 | Failure triage runner, trace dashboards (Langfuse) | optional |
 
 ## Limitations

@@ -81,3 +81,11 @@ def test_external_access_blocked_even_if_guard_bypassed(con):
 
     with pytest.raises(duckdb.Error):
         con.execute("SELECT * FROM read_csv_auto('/etc/hosts')")
+
+
+@pytest.mark.parametrize("sql", ["SELECT 'abc FROM orders", 'SELECT "x FROM orders'])
+def test_tokenizer_errors_are_guard_errors(sql):
+    # An unterminated string or identifier fails in sqlglot's tokenizer (TokenError),
+    # which must be rejected like any parse error instead of escaping the guard.
+    with pytest.raises(GuardError, match="parse error"):
+        check_sql(sql, {"orders"})

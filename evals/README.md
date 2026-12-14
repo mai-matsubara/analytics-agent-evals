@@ -46,9 +46,10 @@ Ambiguities that the metric definitions resolve are **not** `clarify`: "return r
 
 ```bash
 uv run aae-eval --cases ~/path/to/holdout.jsonl --split holdout --model claude-sonnet-5-5
+uv run aae-eval --cases ~/path/to/holdout.jsonl --split holdout --model claude-sonnet-5-5 --agent react
 ```
 
-With `--split holdout` the output keeps ids, pass/fail, failure category, tokens, latency and trace ids, and drops question text, SQL, result rows, answers, failure reasons and hints. Expected results are computed by running each case's gold SQL at eval time, so no pinned result files are needed.
+With `--split holdout` the output keeps ids, pass/fail, failure category, tokens, latency and trace ids, and drops question text, SQL, result rows, answers, failure reasons, hints and the ReAct tool sequence (tool call counts are kept). Expected results are computed by running each case's gold SQL at eval time, so no pinned result files are needed.
 
 To check a new case set before using it, run every gold query once:
 
