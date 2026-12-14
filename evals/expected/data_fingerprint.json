@@ -1,0 +1,11 @@
+{
+  "customers": "5000:21046b266e3e1759",
+  "products": "400:e639dc7fac1f221a",
+  "orders": "33051:8c9eb095a5358161",
+  "order_items": "49497:e260d0cd8941e6e2",
+  "returns": "3963:15514628514d6081",
+  "warehouses": "3:ec1ee3249bc6942d",
+  "inventory_daily": "400800:3b73a6935900811a",
+  "campaigns": "12:c0eaaf038f7bf75c",
+  "marketing_spend_daily": "1269:701709bba2a87908"
+}

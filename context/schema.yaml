@@ -1,0 +1,120 @@
+# Semantic schema for the synthetic warehouse.
+# Every table and column that exists in the warehouse must be documented here;
+# tests/test_context.py fails if this file and the data drift apart.
+version: 1
+as_of: 2026-11-30
+timezone: UTC
+
+domains:
+  sales_returns:
+    description: Customer orders, order lines, and product returns.
+    tables: [customers, products, orders, order_items, returns]
+  inventory:
+    description: Daily on-hand stock per product and warehouse.
+    tables: [warehouses, inventory_daily, products]
+  marketing:
+    description: Paid campaigns, daily spend, and orders attributed to campaigns.
+    tables: [campaigns, marketing_spend_daily, orders, order_items, customers]
+
+tables:
+  customers:
+    grain: one row per customer
+    primary_key: [customer_id]
+    columns:
+      customer_id: {type: BIGINT, description: "Customer identifier."}
+      signup_date: {type: DATE, description: "Date the account was created."}
+      region: {type: VARCHAR, description: "Customer home region: NA, EU or APAC."}
+      is_test: {type: BOOLEAN, description: "Internal test account. Exclude from every business metric."}
+
+  products:
+    grain: one row per product
+    primary_key: [product_id]
+    columns:
+      product_id: {type: BIGINT, description: "Product identifier."}
+      sku: {type: VARCHAR, description: "Human-readable stock keeping unit."}
+      category: {type: VARCHAR, description: "Product category: Apparel, Beauty, Electronics, Home, Sports, Toys."}
+      unit_price: {type: DOUBLE, description: "Current list price in USD."}
+
+  orders:
+    grain: one row per order
+    primary_key: [order_id]
+    columns:
+      order_id: {type: BIGINT, description: "Order identifier."}
+      customer_id: {type: BIGINT, description: "Customer who placed the order."}
+      ordered_at: {type: TIMESTAMP, description: "When the order was placed (UTC)."}
+      order_date: {type: DATE, description: "UTC calendar date of ordered_at. Use this for date filters on orders."}
+      status: {type: VARCHAR, description: "placed, shipped, delivered or cancelled. Cancelled orders are excluded from metrics."}
+      channel: {type: VARCHAR, description: "Storefront the order came through: web, app or marketplace. Not the marketing channel."}
+      campaign_id: {type: BIGINT, description: "Campaign the order is attributed to. NULL when not attributed."}
+
+  order_items:
+    grain: one row per order line (product within an order)
+    primary_key: [order_item_id]
+    columns:
+      order_item_id: {type: BIGINT, description: "Order line identifier."}
+      order_id: {type: BIGINT, description: "Parent order."}
+      product_id: {type: BIGINT, description: "Product sold on this line."}
+      quantity: {type: BIGINT, description: "Units sold on this line."}
+      unit_price: {type: DOUBLE, description: "Price per unit at the time of the order, USD."}
+      discount_amount: {type: DOUBLE, description: "Total discount on this line, USD (not per unit)."}
+
+  returns:
+    grain: one row per return request; at most one per order line
+    primary_key: [return_id]
+    columns:
+      return_id: {type: BIGINT, description: "Return identifier."}
+      order_item_id: {type: BIGINT, description: "Order line being returned."}
+      returned_at: {type: TIMESTAMP, description: "When the return was requested (UTC)."}
+      return_date: {type: DATE, description: "UTC calendar date of returned_at."}
+      quantity: {type: BIGINT, description: "Units returned. Can be less than the line quantity (partial return)."}
+      reason_code: {type: VARCHAR, description: "size_fit, defective, not_as_described, changed_mind, damaged_in_transit, arrived_late."}
+      refund_amount: {type: DOUBLE, description: "USD refunded. NULL unless status = refunded."}
+      status: {type: VARCHAR, description: "requested, received, refunded or rejected. Rejected returns do not count as returns."}
+
+  warehouses:
+    grain: one row per warehouse
+    primary_key: [warehouse_id]
+    columns:
+      warehouse_id: {type: BIGINT, description: "Warehouse identifier."}
+      warehouse_code: {type: VARCHAR, description: "Short warehouse code."}
+      region: {type: VARCHAR, description: "Region the warehouse serves: NA, EU or APAC."}
+
+  inventory_daily:
+    grain: one row per snapshot_date x product x warehouse (end-of-day snapshot)
+    primary_key: [snapshot_date, product_id, warehouse_id]
+    columns:
+      snapshot_date: {type: DATE, description: "Snapshot date (end of day, UTC)."}
+      product_id: {type: BIGINT, description: "Product."}
+      warehouse_id: {type: BIGINT, description: "Warehouse."}
+      on_hand_units: {type: BIGINT, description: "Sellable units on hand at end of day."}
+      inbound_units: {type: BIGINT, description: "Units ordered from suppliers and not yet received."}
+
+  campaigns:
+    grain: one row per campaign
+    primary_key: [campaign_id]
+    columns:
+      campaign_id: {type: BIGINT, description: "Campaign identifier."}
+      channel: {type: VARCHAR, description: "Marketing channel: search, social, email or affiliate."}
+      campaign_name: {type: VARCHAR, description: "Campaign name."}
+      start_date: {type: DATE, description: "First day the campaign ran."}
+      end_date: {type: DATE, description: "Last day the campaign ran (inclusive)."}
+
+  marketing_spend_daily:
+    grain: one row per spend_date x campaign
+    primary_key: [spend_date, campaign_id]
+    columns:
+      spend_date: {type: DATE, description: "Day of spend (UTC)."}
+      campaign_id: {type: BIGINT, description: "Campaign."}
+      spend_usd: {type: DOUBLE, description: "Media spend in USD."}
+      impressions: {type: BIGINT, description: "Ad impressions."}
+      clicks: {type: BIGINT, description: "Ad clicks."}
+
+joins:
+  - {left: orders.customer_id, right: customers.customer_id, cardinality: many_to_one}
+  - {left: order_items.order_id, right: orders.order_id, cardinality: many_to_one}
+  - {left: order_items.product_id, right: products.product_id, cardinality: many_to_one}
+  - {left: returns.order_item_id, right: order_items.order_item_id, cardinality: one_to_one_optional}
+  - {left: inventory_daily.product_id, right: products.product_id, cardinality: many_to_one}
+  - {left: inventory_daily.warehouse_id, right: warehouses.warehouse_id, cardinality: many_to_one}
+  - {left: orders.campaign_id, right: campaigns.campaign_id, cardinality: many_to_one_optional}
+  - {left: marketing_spend_daily.campaign_id, right: campaigns.campaign_id, cardinality: many_to_one}

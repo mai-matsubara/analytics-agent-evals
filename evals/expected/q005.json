@@ -1,0 +1,28 @@
+{
+  "columns": [
+    "reason_code",
+    "returned_units"
+  ],
+  "rows": [
+    [
+      "size_fit",
+      276.0
+    ],
+    [
+      "changed_mind",
+      251.0
+    ],
+    [
+      "not_as_described",
+      209.0
+    ],
+    [
+      "defective",
+      195.0
+    ],
+    [
+      "damaged_in_transit",
+      113.0
+    ]
+  ]
+}

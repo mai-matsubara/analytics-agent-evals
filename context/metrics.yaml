@@ -1,0 +1,108 @@
+# Business metric definitions. These are the definitions the gold SQL implements
+# and the agent is expected to follow. Columns are referenced as table.column so
+# tests can check that every reference exists in the warehouse.
+version: 1
+
+common_filters:
+  exclude_test_customers:
+    description: Drop orders placed by internal test accounts.
+    sql: "NOT customers.is_test"
+    columns: [customers.is_test]
+  exclude_cancelled_orders:
+    description: Drop cancelled orders.
+    sql: "orders.status <> 'cancelled'"
+    columns: [orders.status]
+  valid_returns:
+    description: A return counts only if it was not rejected.
+    sql: "returns.status <> 'rejected'"
+    columns: [returns.status]
+
+relative_time:
+  # Relative periods are always resolved against the data as_of date, never the
+  # wall clock, and use whole UTC days.
+  last_month: previous full calendar month before the as_of month
+  last_n_days: the n days ending on and including as_of
+  this_month: first day of the as_of month through as_of (partial; say so)
+
+metrics:
+  net_revenue:
+    domain: sales_returns
+    description: Merchandise revenue after line discounts. Refunds are not subtracted.
+    formula: "SUM(order_items.quantity * order_items.unit_price - order_items.discount_amount)"
+    date_column: orders.order_date
+    filters: [exclude_test_customers, exclude_cancelled_orders]
+    unit: USD
+    columns: [order_items.quantity, order_items.unit_price, order_items.discount_amount, orders.order_date]
+
+  order_count:
+    domain: sales_returns
+    description: Number of orders.
+    formula: "COUNT(DISTINCT orders.order_id)"
+    date_column: orders.order_date
+    filters: [exclude_test_customers, exclude_cancelled_orders]
+    unit: orders
+    columns: [orders.order_id, orders.order_date]
+
+  aov:
+    domain: sales_returns
+    description: Average order value. Numerator and denominator use the same period and slice.
+    formula: "net_revenue / order_count"
+    date_column: orders.order_date
+    filters: [exclude_test_customers, exclude_cancelled_orders]
+    unit: USD per order
+    columns: [orders.order_id, orders.order_date]
+
+  unit_return_rate:
+    domain: sales_returns
+    description: >
+      Share of units sold that were returned, by order-date cohort. This is the
+      default meaning of "return rate"; say so when the question does not specify.
+    formula: "SUM(returns.quantity) / SUM(order_items.quantity)"
+    date_column: orders.order_date
+    filters: [exclude_test_customers, exclude_cancelled_orders, valid_returns]
+    maturity_days: 30
+    unit: ratio
+    columns: [returns.quantity, order_items.quantity, orders.order_date]
+    caveats:
+      - Lines with no return contribute zero returned units (LEFT JOIN returns).
+      - Partial returns count only the returned units.
+      - A cohort is mature only if its last order date is at least maturity_days before as_of; otherwise do not report the rate as final.
+
+  order_return_rate:
+    domain: sales_returns
+    description: Share of orders with at least one returned unit, by order-date cohort.
+    formula: "COUNT(DISTINCT orders with a valid return) / COUNT(DISTINCT orders.order_id)"
+    date_column: orders.order_date
+    filters: [exclude_test_customers, exclude_cancelled_orders, valid_returns]
+    maturity_days: 30
+    unit: ratio
+    columns: [orders.order_id, returns.order_item_id, orders.order_date]
+
+  refund_amount:
+    domain: sales_returns
+    description: USD refunded to customers, dated by when the return was made.
+    formula: "SUM(returns.refund_amount) WHERE returns.status = 'refunded'"
+    date_column: returns.return_date
+    filters: [exclude_test_customers]
+    unit: USD
+    columns: [returns.refund_amount, returns.status, returns.return_date]
+
+  stockout_rate:
+    domain: inventory
+    description: Share of product x warehouse x day snapshots with zero units on hand.
+    formula: "AVG(CASE WHEN inventory_daily.on_hand_units = 0 THEN 1 ELSE 0 END)"
+    date_column: inventory_daily.snapshot_date
+    filters: []
+    unit: ratio
+    columns: [inventory_daily.on_hand_units, inventory_daily.snapshot_date]
+
+  roas:
+    domain: marketing
+    description: >
+      Return on ad spend: net revenue of campaign-attributed orders divided by
+      spend over the same dates (order_date and spend_date in the same window).
+    formula: "net_revenue(attributed orders) / SUM(marketing_spend_daily.spend_usd)"
+    date_column: orders.order_date
+    filters: [exclude_test_customers, exclude_cancelled_orders]
+    unit: ratio
+    columns: [orders.campaign_id, marketing_spend_daily.spend_usd, marketing_spend_daily.spend_date]
