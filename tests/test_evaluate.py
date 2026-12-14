@@ -25,6 +25,7 @@ def test_run_eval_rows_link_to_traces(con, spans):
     assert [r["correct"] for r in rows] == [True, False]
     assert "behaviour" in rows[1]["fail_reason"]
     assert rows[1]["fail_category"] == "missed_decline"
+    assert [r["domain"] for r in rows] == [q001.domain, q010.domain]
     finished = spans.get_finished_spans()
     case_spans = [s for s in finished if s.name == "aae.eval.case"]
     ask_spans = [s for s in finished if s.name == "aae.ask"]

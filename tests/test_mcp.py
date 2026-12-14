@@ -45,3 +45,19 @@ def test_ask_without_key_reports_missing_credentials(monkeypatch):
     mcp_server._agent.cache_clear()
     out = mcp_server.ask("What was net revenue in October 2026?")
     assert out["decision"] == "error" and "ANTHROPIC_API_KEY" in out["error"]
+
+
+def test_ask_reports_usage_latency_and_trace(monkeypatch, con):
+    from test_agent import interp
+
+    from analytics_agent_evals.agent import AnalyticsAgent, FinalAnswer, SqlDraft
+    from analytics_agent_evals.context import load_metrics, load_schema
+    from analytics_agent_evals.llm import ScriptedLLM
+
+    script = [interp(), SqlDraft(sql="SELECT 1.0 AS x", assumptions=[]), FinalAnswer(answer="1")]
+    agent = AnalyticsAgent(ScriptedLLM(script), con, load_schema(), load_metrics())
+    monkeypatch.setattr(mcp_server, "_agent", lambda: agent)
+    out = mcp_server.ask("q")
+    assert out["decision"] == "answer" and out["trace_id"]
+    assert out["usage"]["input_tokens"] > 0 and out["latency_ms"] is not None
+    assert "cost_usd" in out

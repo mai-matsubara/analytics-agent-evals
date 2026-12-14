@@ -61,7 +61,7 @@ def ask(question: str) -> dict[str, Any]:
     """Answer a business question about orders, returns, inventory or marketing.
 
     Returns the answer, the decision (answer / decline / clarify), the SQL that was
-    run, a preview of the result rows, and the trace id.
+    run, a preview of the result rows, the trace id, and model, latency and token usage.
     """
     try:
         agent = _agent()
@@ -77,6 +77,11 @@ def ask(question: str) -> dict[str, Any]:
         "row_count": len(r.rows),
         "error": r.error,
         "trace_id": r.trace_id,
+        "model": r.model,
+        "served_models": r.served_models,
+        "latency_ms": r.latency_ms,
+        "usage": r.usage.__dict__,
+        "cost_usd": r.usage.cost_usd(r.model or ""),
     }
 
 

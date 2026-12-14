@@ -109,7 +109,8 @@ def run_eval(
                 "aligned": s.aligned,
                 "tags": case.tags,
                 "git_commit": commit,
-                **rd,
+                **{k: v for k, v in rd.items() if k != "domain"},
+                "agent_domain": rd.get("domain"),  # the agent's guess; "domain" is the case's
                 "rows": rd["rows"][:50],
                 "cost_usd": result.usage.cost_usd(result.model or ""),
             }

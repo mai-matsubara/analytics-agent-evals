@@ -20,6 +20,17 @@ Planning estimate (list prices at the time of writing; assumes ~10k input and ~2
 
 Prompt caching of the stable schema/context prefix and the Batch API should reduce this further. These are estimates; measured token counts and cost will replace them once the agent exists.
 
+### First measurement (2026-12-13, Haiku 5.5, `full` context)
+
+Five dev cases through the eval runner (q001, q003, q007, q010, q024; 5/5 correct) and two questions through the MCP `ask` tool. Cost is token counts reported by the API times the list prices in `llm.py`, not an invoice.
+
+| Path | Questions | Input (uncached / cache read / cache write) | Output | Cost | p50 latency |
+|---|---|---|---|---|---|
+| Eval runner | 5 | 2,668 / 19,461 / 8,492 | 4,251 | $0.0036 | 6.1 s |
+| MCP `ask` | 2 | 798 / 11,161 / 0 | 1,716 | $0.0011 | 1.6 s and 8.0 s |
+
+About $0.0007 per answered question on Haiku, roughly a third of the planning figure (~$0.002 per case-run), mainly because prompt caching serves most input tokens and output averaged ~850 tokens instead of 2k. Extrapolated (not measured): a 41-case run costs about $0.03 on Haiku and, at 20x the per-token price, roughly $0.6 on Sonnet 5.5; three configurations on Sonnet would be about $1.8.
+
 ## Alternatives considered
 
 | Option | Why not |
