@@ -8,6 +8,8 @@
 
 ## The headline result: fixed workflow vs. ReAct
 
+![Three agent designs compared: the fixed workflow decides answer, decline or clarify first; plain ReAct lets the model pick tools with no decision step and answered ambiguous questions, failing the gate; ReAct gated puts the decision step first and the safety failures are gone.](docs/img/agent-designs.svg)
+
 Same model, same context, same SQL guardrails, same cases and scorer. Only the control flow differs:
 
 - **Workflow**: one structured call decides *answer / decline / ask to clarify* and resolves the period; then the harness writes, checks and runs SQL in fixed stages.
