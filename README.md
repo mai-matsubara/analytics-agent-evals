@@ -2,7 +2,7 @@
 
 An evaluation-first analytics agent over structured business data. The agent answers questions like *"What was our return rate last month?"* against a warehouse; the harness around it measures whether the answer is **actually right**, by executing SQL and comparing results, and blocks regressions in CI.
 
-> **Status: Phase 3 of 5, offline parts done.** The synthetic warehouse, metric context, 41 dev cases, the agent loop, SQL guardrails, the MCP server, OpenTelemetry tracing, the scorer with a failure taxonomy and the regression gate are built and tested offline. The live baseline vs. full-context comparison is next (see [Roadmap](#roadmap)). No accuracy numbers are reported yet because nothing has been measured yet.
+> **Status: Phase 3 of 5.** Everything through the scorer, failure taxonomy and regression gate is built. First measurement (Haiku 5.5, 41 dev cases, one run each): **schema only 13/41, full context 41/41**, about $0.03 per run. Details and caveats in [the comparison report](reports/2026-12-14-haiku-schema-only-vs-full.md). Held-out results and Sonnet 5.5 are not measured yet.
 
 ## Why
 
@@ -148,7 +148,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 - All data is synthetic. Absolute values are meaningless outside this repo.
 - Result comparison aligns columns by value and allows up to 3 extra columns; it does not rescale percentages to fractions, so ratio questions state the unit.
 - Gate thresholds are provisional until repeated live runs measure run-to-run noise.
-- Not measured yet: agent accuracy, latency, token cost. They will be reported only once measured.
+- Measured so far: Haiku 5.5 on the dev set only, one run per configuration. The dev set was written alongside the context, so `full` = 100% is an optimistic upper bound; held-out accuracy, run-to-run variance and Sonnet 5.5 are not measured yet.
 
 ## License
 
