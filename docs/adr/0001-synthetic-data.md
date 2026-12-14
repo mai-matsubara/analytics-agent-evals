@@ -28,4 +28,4 @@ Generate the warehouse from a single seeded numpy `Generator` (`src/analytics_ag
 
 - Every failure mode in the eval is intentional and documented, which makes failure analysis explainable.
 - The data is plainly synthetic; absolute numbers mean nothing outside this repo. Results are about agent behaviour, not business insight.
-- Revisit if a reviewer asks for realism we cannot plant (e.g. long-tail text fields), or if we add a domain that needs real-world distributions.
+- Revisit if a reader asks for realism we cannot plant (e.g. long-tail text fields), or if we add a domain that needs real-world distributions.

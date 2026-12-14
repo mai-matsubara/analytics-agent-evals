@@ -26,7 +26,7 @@ What this shows:
 
 1. **The deciding factor was a safety judgment, not SQL skill.** Given tools and no decision step, both models answered questions they should have asked about ("How did we do last quarter?", "Which channel performed best?"), picking an interpretation themselves: plain ReAct asked back on 0 of 2 held-out clarify cases on both models. Sonnet also read "last month" as the current month despite the rule in the context it had just read. At answer level, every question plain ReAct still gets wrong is one of these judgment errors.
 2. **The gate caught it.** An accuracy comparison alone shows a drop of 10 to 12 points but not why; the gate's safety check names the cases where the agent answered instead of clarifying, and blocks the swap.
-3. **Moving the decision into a fixed step closed the gap.** The gated variant matches the workflow at answer level (41 vs. 41 on dev, 19 vs. 19 held-out) and has no safety regression. Its remaining strict failures are all evidence shape: it read the right answer off a wider exploratory query and submitted that query. Asking it to submit the final, minimal query is the next single change to measure.
+3. **Moving the decision into a fixed step closed the gap.** The gated variant matches the workflow at answer level (41 vs. 41 on dev, 19 vs. 19 held-out) and has no safety regression. On dev its remaining strict failures are all evidence shape: it read the right answer off a wider exploratory query and submitted that query. On the held-out set it also misses one decline case, the same miss the workflow has there. Asking it to submit the final, minimal query is the next single change to measure.
 4. **Without context, free exploration helps a small model.** With only table and column names, Haiku ReAct found the planted traps by looking at the data (20 of 41 vs. 13 for the workflow, at 2.3x the cost); Sonnet gained little (21 vs. 20).
 
 Reports: [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md), [gated variant](reports/2026-12-14-react-gated-haiku.md), [strict vs. answer-level](reports/2026-12-14-strict-vs-answer-level.md). Decision records: [ADR-0008](docs/adr/0008-workflow-vs-react.md), [ADR-0009](docs/adr/0009-strict-and-answer-level-scores.md).
@@ -35,7 +35,7 @@ Reports: [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](report
 
 The strict score checks the evidence: the agent's result table must match the gold result. It fails answers that are right for the person asking but shaped differently (a ranked list instead of the top item, product ids instead of SKUs). The answer-level score checks the final answer text instead, without a model: every gold value must appear, numbers within 0.25% or correctly rounded to the digits stated, and the answer / decline / clarify decision judged exactly as in strict. Reporting both separates wrong answers from differently shaped evidence.
 
-The gate stays on strict, because answer-level is looser in ways that hide real errors. On dev it credited four answers from a query that missed a filter but rounded to the right figure, and two false passes where the answer gave a wrong headline number and stated the gold number as an alternative ("8,506 orders; excluding cancelled orders would give 8,150"). Answer-level is printed next to the gate result, not used to pass changes.
+The gate stays on strict, because answer-level is looser in ways that hide real errors. On dev it credited four answers from a query that missed a filter but rounded to the right figure, and two false passes where the answer gave a wrong headline number and stated the gold number as an alternative ("We received 8,506 orders in Q3 2026 … Excluding cancelled orders would give 8,150."). Answer-level is printed next to the gate result, not used to pass changes.
 
 
 ### Also measured: context vs. model size
@@ -88,10 +88,10 @@ The data is built so that plausible-looking SQL gives the wrong number. Tests as
 Requires [uv](https://docs.astral.sh/uv/). Tests and everything below except the live agent run offline with no API key.
 
 ```bash
-uv sync
+uv sync --locked
 uv run aae-generate          # writes data/warehouse/*.parquet (~2 s)
 uv run aae-gold              # runs gold SQL, checks it against evals/expected/
-uv run pytest                # determinism, data invariants, context, gold SQL
+uv run pytest -q             # determinism, data invariants, context, gold SQL
 ```
 
 After an intentional change to the generator or a gold query:
@@ -152,7 +152,7 @@ AAE_TRACE_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Synthetic data, metric context, 10 gold cases, reproducibility | **done** |
-| 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** (live measurement pending) |
+| 2 | Baseline agent (schema only), structured output, SQL guardrails, MCP server, OpenTelemetry tracing | **done** |
 | 3 | ~40 cases with a held-out split, scorer and failure taxonomy, baseline vs. context comparison, CI gate | **done** (dev and held-out measured on Haiku and Sonnet) |
 | 4 | ReAct tool-use loop and a gated variant measured against the fixed workflow (same cases, guardrails and scorer) | **in progress** (dev and held-out on Haiku and Sonnet; gated variant on Haiku) |
 | next | Trajectory scoring from the per-call tool log; prompt-injection cases in the data and questions, added to the gate's safety checks | planned |

@@ -9,7 +9,7 @@ Phase 3 grows the dev set from 10 to 41 cases and turns the score into something
 
 ## Decision
 
-Score deterministically by behaviour and executed result, classify every failure into one of seven categories, gate on regressions relative to a stored baseline run, and keep the held-out set outside this repository.
+Score deterministically by behaviour and executed result, classify every failure into one of seven categories (an 8th, `step_limit`, was added with [ADR-0008](0008-workflow-vs-react.md)), gate on regressions relative to a stored baseline run, and keep the held-out set outside this repository.
 
 **Comparison** (`results.compare`). Column names are ignored. If the positional comparison fails, the scorer tries matching the expected columns to any choice of the actual columns by value (at most 3 extra columns, at most 5,000 projections). Row count must match exactly. Numbers compare with a relative tolerance per case (default 1e-6). Ratios are not rescaled: 0.25 and 25 are different answers, so questions that want a ratio say "as a fraction between 0 and 1". A midnight timestamp reads as its date and `YYYY-MM` equals `YYYY-MM-01`. Passes that needed alignment are counted (`aligned_passes`) so leniency stays visible.
 
@@ -32,7 +32,7 @@ On wrong answers the scorer adds *hints* by diffing the agent's SQL against the 
 
 **Regression gate** (`aae-gate baseline.jsonl candidate.jsonl`). Fails when any of: a `should_not_answer` case that was always right in the baseline is wrong on any repeat; more than 1 always-right case becomes never-right; accuracy drops by more than 0.05; or accuracy is below an optional floor. Cases present in only one run are ignored and listed. The offline CI (`ci.yml`) runs tests on every push; the live eval and gate (`eval.yml`) are manual because they cost money and need a secret.
 
-**Held-out split.** The held-out cases and their gold SQL live outside this repository, written by a different person than the one tuning the agent. The case file format is the same as the dev set; `gold_sql` paths resolve relative to the case file. `--split holdout` drops question text, SQL, rows, answers, failure reasons and hints from the output, keeping ids, pass/fail, failure category, usage, latency and trace ids. The held-out set is run once per milestone, not while iterating.
+**Held-out split.** The held-out cases and their gold SQL live outside this repository, written by a separate agent and not looked at while tuning the agent. The case file format is the same as the dev set; `gold_sql` paths resolve relative to the case file. `--split holdout` drops question text, SQL, rows, answers, failure reasons and hints from the output, keeping ids, pass/fail, failure category, usage, latency and trace ids. The held-out set is run once per milestone, not while iterating.
 
 ## Alternatives considered
 
