@@ -2,6 +2,8 @@
 
 **Evaluate an AI agent and gate its changes before it reaches users.** This repository is an evaluation harness: execution-based scoring, a failure taxonomy, a regression gate with safety checks, a dev / held-out split, and per-call traces. The agent under test answers business questions (*"What was our return rate last month?"*) over a data warehouse, which makes "right" checkable: run the SQL, compare the numbers, and check whether the agent should have answered at all.
 
+![How a change to the agent is evaluated before it ships: eval cases run through the agent and SQL guardrails; a deterministic scorer checks behaviour, a strict result match and an answer-level match; a regression gate passes or blocks the change; every question is traced.](docs/img/harness-overview.svg)
+
 > **Status: Phase 4 of 5.** Two agent designs (a fixed workflow and a ReAct tool-use loop) and two models (Claude Haiku 5.5, Claude Sonnet 5.5) measured on 41 dev cases and a 20-case held-out set. One run per configuration so far. Everything except live model runs works offline.
 
 ## The headline result: fixed workflow vs. ReAct

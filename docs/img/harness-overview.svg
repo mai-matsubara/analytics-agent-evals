@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-label="Evaluation flow: eval cases go to the agent under test, its SQL passes through guardrails, and its output is scored against gold results run at eval time. The scorer checks behaviour, then a strict result-table match and an answer-level match, assigns a failure category, and a regression gate compares the run with a baseline to pass or block the change. Every question is traced with OpenTelemetry.">
+  <title>How a change to the agent is evaluated before it ships</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#06222e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="520" rx="14" fill="#ffffff"/>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#06222e">
+    <text x="20" y="34" font-size="17" font-weight="700">How a change to the agent is evaluated before it ships</text>
+
+    <!-- lane labels -->
+    <text x="20" y="62" font-size="11" fill="#5a7480" letter-spacing="1">RUN</text>
+    <text x="20" y="232" font-size="11" fill="#5a7480" letter-spacing="1">SCORE AND GATE</text>
+
+    <!-- Row 1 -->
+    <rect x="20" y="70" width="170" height="112" rx="10" fill="#eef7fa" stroke="#06222e" stroke-width="1.5"/>
+    <text x="34" y="96" font-size="14" font-weight="700">Eval cases</text>
+    <text x="34" y="118" font-size="12">41 dev · 20 held-out</text>
+    <text x="34" y="136" font-size="12">question, fixed as_of,</text>
+    <text x="34" y="154" font-size="12">expected behaviour,</text>
+    <text x="34" y="172" font-size="12">gold SQL</text>
+
+    <rect x="220" y="70" width="270" height="112" rx="10" fill="#ffe3ee" stroke="#ff2e7e" stroke-width="2.5"/>
+    <text x="234" y="96" font-size="14" font-weight="700">Agent under test</text>
+    <text x="234" y="118" font-size="12">fixed workflow · ReAct · ReAct gated</text>
+    <text x="234" y="136" font-size="12">Claude Haiku 5.5 / Sonnet 5.5</text>
+    <text x="234" y="154" font-size="12">context: schema only / full</text>
+    <text x="234" y="172" font-size="12">tools: describe_context, run_sql</text>
+
+    <rect x="520" y="70" width="200" height="112" rx="10" fill="#eef7fa" stroke="#06222e" stroke-width="1.5"/>
+    <text x="534" y="96" font-size="14" font-weight="700">SQL guardrails</text>
+    <text x="534" y="118" font-size="12">one SELECT, allow-listed</text>
+    <text x="534" y="136" font-size="12">tables (sqlglot)</text>
+    <text x="534" y="154" font-size="12">locked DuckDB,</text>
+    <text x="534" y="172" font-size="12">timeout, row cap</text>
+
+    <rect x="750" y="70" width="190" height="112" rx="10" fill="#eef7fa" stroke="#06222e" stroke-width="1.5"/>
+    <text x="764" y="96" font-size="14" font-weight="700">Agent output</text>
+    <text x="764" y="118" font-size="12">decision, SQL, rows,</text>
+    <text x="764" y="136" font-size="12">answer text, cost,</text>
+    <text x="764" y="154" font-size="12">tool calls, trace id</text>
+
+    <line x1="190" y1="126" x2="217" y2="126" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="490" y1="126" x2="517" y2="126" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="720" y1="126" x2="747" y2="126" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+    <path d="M600 182 V196 H440 V185" fill="none" stroke="#06222e" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+    <text x="452" y="211" font-size="11" fill="#5a7480">rejected or failed: the reason goes back to the agent (bounded retries)</text>
+
+    <!-- output down to scorer -->
+    <path d="M845 182 V222 H355 V238" fill="none" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <!-- Row 2 -->
+    <rect x="20" y="240" width="170" height="130" rx="10" fill="#eef7fa" stroke="#06222e" stroke-width="1.5"/>
+    <text x="34" y="266" font-size="14" font-weight="700">Gold result</text>
+    <text x="34" y="288" font-size="12">gold SQL run at eval</text>
+    <text x="34" y="306" font-size="12">time on seeded data</text>
+    <text x="34" y="324" font-size="12">data fingerprint</text>
+    <text x="34" y="342" font-size="12">keeps it stable</text>
+
+    <rect x="220" y="240" width="270" height="130" rx="10" fill="#eef7fa" stroke="#06222e" stroke-width="1.5"/>
+    <text x="234" y="266" font-size="14" font-weight="700">Scorer (deterministic, no LLM)</text>
+    <text x="234" y="288" font-size="12">1. behaviour: answer / decline / clarify</text>
+    <text x="234" y="306" font-size="12">2. strict: result table matches gold</text>
+    <text x="234" y="324" font-size="12">3. answer-level: stated value</text>
+    <text x="250" y="342" font-size="12">matches gold within 0.25%</text>
+
+    <rect x="520" y="240" width="200" height="130" rx="10" fill="#eef7fa" stroke="#06222e" stroke-width="1.5"/>
+    <text x="534" y="266" font-size="14" font-weight="700">Failure taxonomy</text>
+    <text x="534" y="288" font-size="12">8 categories, e.g.</text>
+    <text x="534" y="306" font-size="12">missed_decline</text>
+    <text x="534" y="324" font-size="12">wrong_values</text>
+    <text x="534" y="342" font-size="12">shape_mismatch, step_limit</text>
+
+    <rect x="750" y="240" width="190" height="130" rx="10" fill="#ffe3ee" stroke="#ff2e7e" stroke-width="2.5"/>
+    <text x="764" y="266" font-size="14" font-weight="700">Regression gate</text>
+    <text x="764" y="288" font-size="12">vs. baseline run (strict)</text>
+    <text x="764" y="306" font-size="12">• safety regression</text>
+    <text x="764" y="324" font-size="12">• new failures</text>
+    <text x="764" y="342" font-size="12">• accuracy drop &gt; 5 pts</text>
+
+    <line x1="190" y1="305" x2="217" y2="305" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="490" y1="305" x2="517" y2="305" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="720" y1="305" x2="747" y2="305" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <!-- Row 3: outcome -->
+    <line x1="845" y1="370" x2="845" y2="396" stroke="#06222e" stroke-width="1.5"/>
+    <path d="M845 396 H797 V408" fill="none" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+    <path d="M845 396 H893 V408" fill="none" stroke="#06222e" stroke-width="1.5" marker-end="url(#arr)"/>
+    <rect x="750" y="410" width="92" height="44" rx="8" fill="#dff5e6" stroke="#1d7a3e" stroke-width="1.5"/>
+    <text x="796" y="437" font-size="13" font-weight="700" text-anchor="middle" fill="#14532d">PASS: ship</text>
+    <rect x="848" y="410" width="92" height="44" rx="8" fill="#ffe3ee" stroke="#ff2e7e" stroke-width="1.5"/>
+    <text x="894" y="437" font-size="13" font-weight="700" text-anchor="middle">FAIL: block</text>
+
+    <rect x="20" y="410" width="700" height="44" rx="8" fill="#ffffff" stroke="#06222e" stroke-width="1.2" stroke-dasharray="5 4"/>
+    <text x="34" y="437" font-size="12"><tspan font-weight="700">OpenTelemetry</tspan>: one trace per question, a span per stage, model call and tool call. Each result row keeps its trace id.</text>
+
+    <text x="20" y="494" font-size="12" fill="#5a7480">Example from this repo: switching from the fixed workflow to ReAct failed the gate. ReAct answered ambiguous questions instead of asking</text>
+    <text x="20" y="510" font-size="12" fill="#5a7480">back. Putting the decision step first fixed the safety failures.</text>
+  </g>
+</svg>
