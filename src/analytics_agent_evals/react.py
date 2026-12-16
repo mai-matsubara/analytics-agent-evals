@@ -37,7 +37,7 @@ from analytics_agent_evals.agent import (
 )
 from analytics_agent_evals.context import Metrics, Schema
 from analytics_agent_evals.guard import ExecutionError, GuardError, check_sql
-from analytics_agent_evals.llm import ChatResponse, ToolCall, ToolLLM
+from analytics_agent_evals.llm import ChatResponse, ToolCall, ToolLLM, TruncatedError
 
 REACT_PROMPT_VERSION = "r1.0"
 TOOL_PREVIEW_ROWS = 50
@@ -211,7 +211,8 @@ class ReactAgent(AnalyticsAgent):
         if decision not in DECISIONS:
             raise ToolError(f"decision must be one of {DECISIONS}")
         r.domain = args.get("domain")
-        r.interpretation = {"domain": r.domain, "decision": decision}
+        if r.interpretation is None:  # the gated variant keeps its decision step's record
+            r.interpretation = {"domain": r.domain, "decision": decision}
         r.answer = args.get("answer")
         _current().set_attribute("aae.decision", decision)
         if decision == "answer":
@@ -244,6 +245,8 @@ class ReactAgent(AnalyticsAgent):
             span.set_attribute("aae.stop_reason", resp.stop_reason or "")
             span.set_attribute("aae.tool_calls", len(resp.tool_calls))
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.output_tokens)
+        if resp.stop_reason == "max_tokens":
+            raise TruncatedError("model call hit max_tokens")
         return resp
 
     def _dispatch(

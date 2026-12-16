@@ -107,6 +107,15 @@ class RefusalError(RuntimeError):
     """The model declined the request (stop_reason == 'refusal')."""
 
 
+class TruncatedError(RuntimeError):
+    """The response hit ``max_tokens``: not scored as a wrong answer (eval audit)."""
+
+
+# Seconds before one API request is abandoned (the SDK retries transient errors
+# with backoff first); a timeout is recorded as an infrastructure error, not a miss.
+REQUEST_TIMEOUT_S = 300.0
+
+
 class LLM(Protocol):
     model: str
 
@@ -148,7 +157,7 @@ class AnthropicLLM:
         self.effort = effort
         self.max_tokens = max_tokens
         self.refusal_fallback = refusal_fallback and model in _FALLBACK_MODELS
-        self.client = client or anthropic.Anthropic()
+        self.client = client or anthropic.Anthropic(timeout=REQUEST_TIMEOUT_S, max_retries=4)
 
     def parse(
         self, *, system: str, messages: list[dict[str, Any]], output_type: type[T]

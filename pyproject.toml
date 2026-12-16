@@ -29,6 +29,7 @@ aae-mcp = "analytics_agent_evals.mcp_server:main"
 aae-gate = "analytics_agent_evals.gate:main"
 aae-report = "analytics_agent_evals.report:main"
 aae-rescore = "analytics_agent_evals.evaluate:rescore_main"
+aae-ci = "analytics_agent_evals.stats:main"
 
 [build-system]
 requires = ["uv_build>=0.10.9,<0.11.0"]

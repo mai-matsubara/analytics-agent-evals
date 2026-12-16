@@ -9,6 +9,13 @@ The gate fails (exit code 1) when any of these hold:
    correct in the baseline are now never correct.
 3. **Accuracy drop**: overall accuracy fell by more than ``--max-accuracy-drop``.
 4. **Floor**: accuracy is below ``--min-accuracy`` (off unless set).
+5. **Incomplete**: a row was not scored (API error after retries, truncated
+   response, or a different model served it). Those rows say nothing about the
+   change, so the gate asks for a re-run instead of counting them as failures.
+
+Accuracy uses scored rows only. The report also shows the paired bootstrap 95%
+interval of the accuracy difference (``stats.py``), which is informational: with
+41 cases and one run, a difference of a few points is within noise.
 
 Thresholds are deliberately loose until we have repeated live runs to measure
 run-to-run noise; see ADR-0007. Cases present in only one run are reported and
@@ -24,7 +31,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from analytics_agent_evals.evaluate import read_jsonl
+from analytics_agent_evals.evaluate import read_jsonl, scored
+from analytics_agent_evals.stats import Interval, case_means, paired_bootstrap
 
 
 @dataclass
@@ -38,12 +46,20 @@ class GateResult:
     only_in_one_run: list[str] = field(default_factory=list)
     # Shown, not gated (ADR-0009): answer-level accuracy of each run, if scored.
     answer_accuracy: tuple[float, float] | None = None
+    # Shown, not gated: paired bootstrap 95% interval of candidate - baseline accuracy.
+    difference: Interval | None = None
+    not_scored: list[str] = field(default_factory=list)
 
     def to_markdown(self) -> str:
         lines = [
             f"## Regression gate: {'PASS' if self.passed else 'FAIL'}",
             "",
             f"- accuracy: {self.baseline_accuracy:.3f} -> {self.candidate_accuracy:.3f}",
+            *(
+                [f"- difference, paired 95% interval (not gated): {self.difference.fmt()}"]
+                if self.difference
+                else []
+            ),
             f"- newly failing: {', '.join(self.new_failures) or 'none'}",
             f"- newly passing: {', '.join(self.fixed) or 'none'}",
         ]
@@ -68,6 +84,7 @@ def _answer_accuracy(rows: list[dict[str, Any]]) -> float:
 
 
 def _accuracy(rows: list[dict[str, Any]]) -> float:
+    rows = scored(rows)
     return sum(r["correct"] for r in rows) / len(rows) if rows else 0.0
 
 
@@ -85,6 +102,19 @@ def gate(
     b_rows = [r for c in shared for r in base[c]]
     c_rows = [r for c in shared for r in cand[c]]
     res = GateResult(True, _accuracy(b_rows), _accuracy(c_rows), only_in_one_run=only)
+    res.not_scored = sorted(
+        {
+            f"{r['case_id']} ({r['status']})"
+            for r in b_rows + c_rows
+            if r.get("status", "scored") != "scored"
+        }
+    )
+    if res.not_scored:
+        res.failures.append(f"not scored, re-run: {', '.join(res.not_scored)}")
+    res.difference = paired_bootstrap(case_means(b_rows), case_means(c_rows)).difference
+    base = {c: scored(v) for c, v in base.items()}
+    cand = {c: scored(v) for c, v in cand.items()}
+    shared = [c for c in shared if base[c] and cand[c]]
     if all("answer_correct" in r for r in b_rows + c_rows):
         res.answer_accuracy = (_answer_accuracy(b_rows), _answer_accuracy(c_rows))
 

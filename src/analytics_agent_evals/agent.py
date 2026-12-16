@@ -33,7 +33,7 @@ from analytics_agent_evals.context import (
     render_schema_only,
 )
 from analytics_agent_evals.guard import ExecutionError, GuardError, check_sql, execute_guarded
-from analytics_agent_evals.llm import LLM, Usage
+from analytics_agent_evals.llm import LLM, TruncatedError, Usage
 
 PROMPT_VERSION = "p2.0"
 ANSWER_PREVIEW_ROWS = 50
@@ -172,6 +172,8 @@ class AnalyticsAgent:
         resp = self.llm.parse(system=system, messages=messages, output_type=output_type)
         result.usage += resp.usage
         result.served_models.append(resp.model)
+        if resp.stop_reason == "max_tokens":
+            raise TruncatedError(f"{output_type.__name__} hit max_tokens")
         if resp.parsed is None:
             raise ValueError(f"model returned no parsable {output_type.__name__}")
         return resp.parsed

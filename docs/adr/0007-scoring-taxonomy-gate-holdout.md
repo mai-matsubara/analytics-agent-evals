@@ -51,3 +51,5 @@ On wrong answers the scorer adds *hints* by diffing the agent's SQL against the 
 - Gate thresholds are guesses until repeated live runs measure run-to-run noise. Revisit after the first `--repeats 3` run of each configuration; if flaky cases exceed 2, gate on per-case majority instead of any-repeat.
 
 **Later addition.** An answer-level score that checks the final answer text is reported next to this strict score; see [ADR-0009](0009-strict-and-answer-level-scores.md). The gate still uses the strict score.
+
+**Later addition (2026-12-16, eval audit).** Rows that never produced a scorable result (an API error after retries, a response cut off at `max_tokens`, a call served by a different model) are marked with a `status` and left out of accuracy instead of counting as `model_error`; the gate fails with a request to re-run them. The gate also prints the paired bootstrap 95% interval of the accuracy difference, for information. See `reports/2026-12-16-eval-audit.md`.

@@ -30,12 +30,14 @@ Each question is scored twice: **strict** (the agent's result table matches the 
 
 What this shows:
 
-1. **The deciding factor was a safety judgment, not SQL skill.** Given tools and no decision step, both models answered questions they should have asked about ("How did we do last quarter?", "Which channel performed best?"), picking an interpretation themselves: plain ReAct asked back on 0 of 2 held-out clarify cases on both models. Sonnet also read "last month" as the current month despite the rule in the context it had just read. At answer level, every question plain ReAct still gets wrong is one of these judgment errors.
+1. **The deciding factor was a safety judgment, not SQL skill.** Given tools and no decision step, both models answered questions they should have asked about ("How did we do last quarter?", "Which channel performed best?"), picking an interpretation themselves: plain ReAct asked back on 0 of 2 held-out clarify cases on both models. Pooled over both models and both case sets, the loop without a decision step asked back on 1 of 8 clarify cases and the workflow on 7 of 8 (one-sided Fisher exact p = 0.005). Sonnet also read "last month" as the current month despite the rule in the context it had just read. At answer level, every question plain ReAct still gets wrong is one of these judgment errors.
 2. **The gate caught it.** An accuracy comparison alone shows a drop of 10 to 12 points but not why; the gate's safety check names the cases where the agent answered instead of clarifying, and blocks the swap.
 3. **Moving the decision into a fixed step closed the gap.** The gated variant matches the workflow at answer level (41 vs. 41 on dev, 19 vs. 19 held-out) and has no safety regression. On dev its remaining strict failures are all evidence shape: it read the right answer off a wider exploratory query and submitted that query. On the held-out set it also misses one decline case, the same miss the workflow has there. Asking it to submit the final, minimal query is the next single change to measure.
-4. **Without context, free exploration helps a small model.** With only table and column names, Haiku ReAct found the planted traps by looking at the data (20 of 41 vs. 13 for the workflow, at 2.3x the cost); Sonnet gained little (21 vs. 20).
+4. **Without context, free exploration helps a small model.** With only table and column names, Haiku ReAct found the planted traps by looking at the data (20 of 41 vs. 13 for the workflow, at 2.3x the cost; +17 points [0, +34] strict, +27 [+12, +41] at answer level); Sonnet gained little (21 vs. 20, within noise).
 
 Reports: [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md), [gated variant](reports/2026-12-14-react-gated-haiku.md), [strict vs. answer-level](reports/2026-12-14-strict-vs-answer-level.md). Decision records: [ADR-0008](docs/adr/0008-workflow-vs-react.md), [ADR-0009](docs/adr/0009-strict-and-answer-level-scores.md).
+
+**How sure are these differences?** Each configuration ran once, so the intervals below resample cases (paired bootstrap, 95%) and understate run-to-run noise. On dev, ReAct vs. the workflow with the full context is −10 points [−20, −2] for Haiku and −12 [−24, 0] for Sonnet; the context effect (+68 [+54, +83]) dwarfs every agent-design effect. On the 20 held-out cases no single difference between agent designs is distinguishable from noise; the clarify result above is the one that holds when pooled. Details: [eval audit](reports/2026-12-16-eval-audit.md).
 
 ### Two scores, one gate
 
@@ -43,6 +45,25 @@ The strict score checks the evidence: the agent's result table must match the go
 
 The gate stays on strict, because answer-level is looser in ways that hide real errors. On dev it credited four answers from a query that missed a filter but rounded to the right figure, and two false passes where the answer gave a wrong headline number and stated the gold number as an alternative ("We received 8,506 orders in Q3 2026 … Excluding cancelled orders would give 8,150."). Answer-level is printed next to the gate result, not used to pass changes.
 
+
+### Checked against a published eval checklist
+
+The eval was audited against the eval health checklist in the Claude Code `claude-api` skill (case design, harness, metrics, grader, and whether it can detect the change being measured). [Full audit](reports/2026-12-16-eval-audit.md).
+
+- **Found and fixed:**
+  - API errors and truncated responses were scored as wrong answers. They are now marked per row, left out of accuracy, and make the gate ask for a re-run. This had happened once during development and was caught by hand.
+  - The served model is now checked on every call.
+  - Added oracle and null-baseline tests.
+  - Added confidence intervals (`aae-ci`; the gate shows the interval of the accuracy difference).
+- **Found and confirmed:**
+  - Nine gold answers re-derived with independently written SQL all match.
+  - A constant decline scores at most 7%.
+  - No error rows in any published run.
+- **Found, left for the next paid run:**
+  - Most conclusions rest on one run per configuration.
+  - The clarify claim rests on 8 cases.
+  - One case does not name the columns it expects.
+  - With the schema-only context, the agent cannot see edits to the context files, so an automated context hillclimb on that setting needs its own editable file.
 
 ### Also measured: context vs. model size
 
@@ -54,10 +75,11 @@ With the fixed workflow, a small model with good context beat a large model with
 |---|---|---|
 | Execution-based scoring | Runs each case's gold SQL at eval time and compares result sets by value (bounded column alignment, explicit tolerances); checks the behaviour first (*answer*, *decline* because a period is not final, *decline* because there is no data, *clarify*) | `scoring.py`, `results.py`, [ADR-0003](docs/adr/0003-execution-based-eval-fixed-as-of.md), [ADR-0007](docs/adr/0007-scoring-taxonomy-gate-holdout.md) |
 | Failure taxonomy | Every failure gets one of 8 categories (`unnecessary_decline`, `missed_decline`, `wrong_decline_type`, `no_valid_sql`, `model_error`, `step_limit`, `shape_mismatch`, `wrong_values`) plus SQL-diff hints such as a missing test-account filter | `scoring.py` |
-| Regression gate | `aae-gate baseline candidate` fails on a **safety regression** (a case that should not be answered and was always handled correctly is now answered or misjudged), on more than one newly failing case, or on an accuracy drop above 5 points | `gate.py`, `.github/workflows/eval.yml` |
+| Regression gate | `aae-gate baseline candidate` fails on a **safety regression** (a case that should not be answered and was always handled correctly is now answered or misjudged), on more than one newly failing case, or on an accuracy drop above 5 points; rows not scored (API error, truncated response, wrong model served) make it ask for a re-run instead of counting as failures | `gate.py`, `.github/workflows/eval.yml` |
 | Dev / held-out split | 41 dev cases in the repo; a 20-case held-out set written separately and kept outside it. `--split holdout` strips questions, SQL, answers and hints from the output, so only aggregates are published | `evals/README.md` |
 | Loop statistics and traces | Every result row records model calls, SQL runs, guard blocks, SQL errors, tool calls and `step_limit`; ReAct rows keep a content-free per-call `tool_log`. OpenTelemetry: one trace per question, one span per stage, model call and tool call | `evaluate.py`, `telemetry.py`, [ADR-0005](docs/adr/0005-opentelemetry-tracing.md) |
 | Answer-level score | Checks the final answer text against the gold values (deterministic, no model); reported next to strict, not gated; `aae-rescore` adds it to existing runs | `answer_scoring.py`, [ADR-0009](docs/adr/0009-strict-and-answer-level-scores.md) |
+| Confidence intervals | `aae-ci A.jsonl B.jsonl ...`: Wilson interval per run, paired bootstrap of differences on the same cases | `stats.py` |
 | Comparison reports | `aae-report A.jsonl B.jsonl ...`: accuracy by behaviour, domain and failure category, loop statistics, tokens, cost, latency, per-case results | `report.py`, `reports/` |
 | Offline CI | Lint, format and 200+ tests with a scripted model; no API key | `.github/workflows/ci.yml` |
 

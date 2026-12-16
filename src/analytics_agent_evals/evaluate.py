@@ -62,6 +62,47 @@ def _git_commit() -> str | None:
         return None
 
 
+# Errors from the API client, not from the model's work (eval audit, harness design).
+_INFRA_ERRORS = (
+    "APIConnectionError",
+    "APITimeoutError",
+    "RateLimitError",
+    "InternalServerError",
+    "OverloadedError",
+    "ServiceUnavailableError",
+    "AuthenticationError",
+    "PermissionDeniedError",
+    "APIStatusError",
+    "APIError",
+)
+
+
+def row_status(result: dict[str, Any]) -> str:
+    """How a row counts (eval audit):
+
+    - ``scored``: a real outcome, right or wrong (refusals included: a refusal is the
+      model's answer, counted in ``refusals``)
+    - ``infra_error``: the API request failed after retries; not the model's answer
+    - ``truncated``: the response hit ``max_tokens``; shown, not averaged in as wrong
+    - ``served_model_mismatch``: a different model than requested answered
+    """
+    error = result.get("error") or ""
+    kind = error.split(":", 1)[0]
+    if result.get("decision") == "error" and kind in _INFRA_ERRORS:
+        return "infra_error"
+    if result.get("decision") == "error" and kind == "TruncatedError":
+        return "truncated"
+    requested = result.get("model") or ""
+    if any(m and not m.startswith(requested) for m in result.get("served_models") or []):
+        return "served_model_mismatch"
+    return "scored"
+
+
+def scored(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows that count toward accuracy; rows from before status existed all count."""
+    return [r for r in rows if r.get("status", "scored") == "scored"]
+
+
 def score(case: Case, decision: str, columns: list[str], rows: list[list[Any]], con=None):
     """Convenience wrapper used by tests: (correct, reason)."""
     expected = None
@@ -108,6 +149,7 @@ def run_eval(
                 "repeat": rep,
                 "domain": case.domain,
                 "expected_behavior": case.expected_behavior.value,
+                "status": row_status(rd),
                 "correct": s.correct,
                 "answer_correct": a.correct,  # None: undetermined (ADR-0009)
                 "answer_reason": a.reason or None,
@@ -192,8 +234,13 @@ def rescore_answers(rows: list[dict[str, Any]], cases: list[Case], con) -> list[
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     if not rows:
         return {"cases": 0}
+    all_rows = rows
+    statuses = Counter(r.get("status", "scored") for r in rows)
+    rows = scored(rows)  # accuracy over scored rows only (eval audit)
+    if not rows:
+        return {"cases": 0, "runs": len(all_rows), "not_scored": dict(statuses)}
     total = Usage()
-    for r in rows:
+    for r in all_rows:  # every attempt costs money, scored or not
         total += Usage(**r["usage"])
     model = rows[0]["model"] or ""
     by_case: dict[str, list[bool]] = defaultdict(list)
@@ -212,7 +259,10 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "context_mode": rows[0]["context_mode"],
         "split": rows[0].get("split"),
         "cases": len(by_case),
-        "runs": len(rows),
+        "runs": len(all_rows),
+        "scored_runs": len(rows),
+        "not_scored": {k: v for k, v in statuses.items() if k != "scored"},
+        "refusals": sum(1 for r in rows if (r.get("error") or "").startswith("RefusalError")),
         "accuracy": acc(rows),
         "always_correct": sum(all(v) for v in by_case.values()),
         "flaky": sum(any(v) and not all(v) for v in by_case.values()),
