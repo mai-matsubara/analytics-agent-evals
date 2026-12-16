@@ -32,7 +32,7 @@ Intervals are Wilson 95% over 40 test runs.
 - Test strict: 0.25 → 0.875, pooling v3 and its re-run (4 runs per case).
 - Paired difference vs. baseline: +62 points, 95% interval [+42, +82].
 - v3 vs. v1 alone is +8 [-5, +22]: within noise on test. Its clear effect is on the guardrail (9 → 14 of 14).
-- Total spend: $0.27 (ceiling $2).
+- Total spend: $0.27 (ceiling $2), plus $0.061 for the held-out check.
 
 **Why each change**
 - **v1:**
@@ -54,7 +54,19 @@ Intervals are Wilson 95% over 40 test runs.
 - The held-out set is the independent check.
 
 **Held-out**
-- Pending. It is run outside this repo on the final notes and the empty notes, and only aggregates are reported.
+- Setup: run outside this repo on the 20 held-out cases × 2 runs, empty notes (`schema_only`) vs. the final notes (`schema_notes`). The notes file was byte-checked against v3. Only aggregates came back.
+- Health: no errors, truncated responses or served-model mismatches. Cost $0.061 for both runs.
+- Strict accuracy: 0.350 [0.181, 0.567] → 0.925 [0.731, 0.982].
+- Paired difference: +57 points [+35, +78]. 12 cases right only with the notes, none only without. Answer-level identical.
+- By expected behaviour (runs, empty → notes):
+  - answer: 6/28 → 27/28
+  - decline, not final: 2/4 → 4/4
+  - decline, out of range: 4/4 → 4/4
+  - clarify: 2/4 → 2/4
+- Reading:
+  - The gain on test (+62) carried over to the held-out set (+57) almost unchanged.
+  - The 30-day maturity rule also worked on held-out cases.
+  - Clarify stayed where it was: the notes say nothing about it, and the loop never saw a clarify failure on train.
 
 **Record:** [`reports/hillclimb/schema-notes/`](hillclimb/schema-notes/)
 - `_state.json`: the split.

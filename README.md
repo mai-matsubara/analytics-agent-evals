@@ -91,7 +91,11 @@ Starting from Haiku with the schema only (13 of 41 dev cases), an automated loop
 - **Cost:** the whole loop cost $0.27.
 - **Round 2:** it raised accuracy but made the agent answer a return rate it should have declined, so the safety rule threw it out.
 - **Round 3:** it fixed those declines, including the two test cases the analyzer never saw.
-- **Held-out set:** pending.
+- **Held-out set:** 20 cases written separately and never opened by the loop or the session running it, 2 runs each.
+  - Strict accuracy rose from 35% [18, 57] with empty notes to 93% [73, 98] with the final notes: paired +57 points [+35, +78]. 12 cases were right only with the notes, none only without. The answer-level score moved identically.
+  - So the gain carried over almost unchanged (test +62, held-out +57).
+  - By expected behaviour (runs, empty → notes): answer 6/28 → 27/28; decline as not final 2/4 → 4/4; decline as out of range 4/4 → 4/4; clarify 2/4 → 2/4.
+  - The maturity rule carried over. Clarify did not improve: the notes have no rule for it, and no train failure pointed to one.
 - **Record:** [report](reports/2026-12-16-hillclimb.md), [per-round record](reports/hillclimb/schema-notes/).
 
 ### Also measured: context vs. model size
