@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "Which products were out of stock in every warehouse on 2026-11-30?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"products with zero on_hand_units in every warehouse\"], \"time_start\": \"2026-11-30\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"The question concerns a single snapshot date within the data range (on or before as_of 2026-11-30) and inventory metrics are final through as_of, so it can be answered from inventory_daily by treating out of stock as on_hand_units = 0 in every warehouse.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT i.product_id FROM inventory_daily i WHERE i.snapshot_date = DATE '2026-11-30' GROUP BY i.product_id HAVING COUNT(*) > 0 AND MAX(i.on_hand_units) = 0 ORDER BY i.product_id"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"product_id\"], [55.0], [110.0], [154.0], [298.0], [322.0], [365.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "Six products had zero on-hand units in every warehouse on 2026-11-30 (as_of date, UTC): product IDs 55, 110, 154, 298, 322, and 365. The test was that the maximum on-hand_units across warehouses for that snapshot date was 0 for each product."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: fail (shape_mismatch; column count 1 != expected 2; hints []); answer-level: True ()"
+ }
+]

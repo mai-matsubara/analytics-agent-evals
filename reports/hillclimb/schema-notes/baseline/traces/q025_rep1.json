@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "Which channel performed best in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"revenue\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"clarify\", \"rationale\": \"October 2026 is fully within the data window, but 'performed best' does not define a metric (revenue, order count, margin, or marketing ROAS) or whether 'channel' means the order channel or the campaign channel, so the answer would require guessing.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "October 2026 is fully within the data window, but 'performed best' does not define a metric (revenue, order count, margin, or marketing ROAS) or whether 'channel' means the order channel or the campaign channel, so the answer would require guessing."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

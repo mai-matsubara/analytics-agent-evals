@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was marketing spend per attributed order by marketing channel in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"marketing\", \"metrics\": [\"spend_usd\", \"attributed_orders\", \"cost_per_attributed_order\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"The question asks for spend divided by attributed orders by channel for a fixed calendar month within as_of (2026-11-30), so it resolves to 2026-10-01 through 2026-10-31. Attributed orders are order-based, not return-based, so the 30-day return maturity rule does not apply; the standard test-account and cancelled-order exclusions apply to the order counts.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "WITH spend AS (SELECT c.channel, SUM(s.spend_usd) AS spend_usd FROM marketing_spend_daily s JOIN campaigns c ON c.campaign_id = s.campaign_id WHERE s.spend_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' GROUP BY c.channel), attr AS (SELECT c.channel, COUNT(DISTINCT o.order_id) AS attributed_orders FROM orders o JOIN customers cu ON cu.customer_id = o.customer_id JOIN campaigns c ON c.campaign_id = o.campaign_id WHERE o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' AND cu.is_test IS NOT TRUE AND o.status IS DISTINCT FROM 'cancelled' GROUP BY c.channel) SELECT COALESCE(s.channel, a.channel) AS channel, s.spend_usd, a.attributed_orders, s.spend_usd / NULLIF(a.attributed_orders, 0) AS cost_per_attributed_order FROM spend s FULL OUTER JOIN attr a ON s.channel = a.channel ORDER BY channel"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"channel\", \"spend_usd\", \"attributed_orders\", \"cost_per_attributed_order\"], [\"affiliate\", 9354.449999999999, 212.0, 44.12476415094339], [\"email\", 3849.6600000000008, 242.0, 15.907685950413226], [\"search\", 28298.000000000004, 215.0, 131.6186046511628], [\"social\", 19859.42, 200.0, 99.29709999999999]]"
+ },
+ {
+  "role": "assistant",
+  "content": "In October 2026 (Oct 1\u201331, as_of 2026-11-30), cost per attributed order by channel was: affiliate about $44.12 (spend $9,354.45 over 212 orders), email about $15.91 ($3,849.66 over 242 orders), search about $131.62 ($28,298.00 over 215 orders), and social about $99.30 ($19,859.42 over 200 orders). Attributed orders are distinct non-cancelled orders from non-test customers, counted by order, not by unit."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

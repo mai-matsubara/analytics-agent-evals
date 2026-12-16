@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "What is the unit return rate for orders placed in November 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"unit return rate\"], \"time_start\": \"2026-11-01\", \"time_end\": \"2026-11-30\", \"decision\": \"decline_immature\", \"rationale\": \"Unit return rate for an order cohort is final only when the cohort's last order_date is on or before 2026-10-31, since returns can arrive up to 30 days after an order. November 2026 orders run through 2026-11-30, so the rate is not yet final and no partial rate should be given.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "Unit return rate for an order cohort is final only when the cohort's last order_date is on or before 2026-10-31, since returns can arrive up to 30 days after an order. November 2026 orders run through 2026-11-30, so the rate is not yet final and no partial rate should be given."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

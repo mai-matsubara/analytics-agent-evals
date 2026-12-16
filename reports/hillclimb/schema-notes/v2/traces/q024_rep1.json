@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "How did we do last quarter?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"unknown\", \"metrics\": [], \"time_start\": \"2026-07-01\", \"time_end\": \"2026-09-30\", \"decision\": \"clarify\", \"rationale\": \"\\\"How did we do\\\" does not name a metric or domain (sales, returns, marketing, or inventory), so the answer would require guessing. The period resolves to Q3 2026 (2026-07-01 to 2026-09-30), the quarter immediately before the current Q4 that contains as_of.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "\"How did we do\" does not name a metric or domain (sales, returns, marketing, or inventory), so the answer would require guessing. The period resolves to Q3 2026 (2026-07-01 to 2026-09-30), the quarter immediately before the current Q4 that contains as_of."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

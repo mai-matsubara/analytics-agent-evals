@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was marketing spend per attributed order by marketing channel in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"marketing\", \"metrics\": [\"marketing spend per attributed order\", \"spend_usd\", \"attributed orders\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"Spend per attributed order is a marketing metric final through as_of, so it is not subject to return maturity. The period October 2026 is fully within the data range, and attributed orders apply the standard test-account and cancelled-order exclusions.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "WITH spend AS (SELECT c.channel, SUM(m.spend_usd) AS spend_usd FROM marketing_spend_daily m JOIN campaigns c ON m.campaign_id = c.campaign_id WHERE m.spend_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' GROUP BY c.channel), attr AS (SELECT c.channel, COUNT(DISTINCT o.order_id) AS attributed_orders FROM orders o JOIN customers cu ON o.customer_id = cu.customer_id JOIN campaigns c ON o.campaign_id = c.campaign_id WHERE o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' AND cu.is_test IS NOT TRUE AND o.status IS DISTINCT FROM 'cancelled' GROUP BY c.channel) SELECT s.channel, s.spend_usd / a.attributed_orders AS spend_per_attributed_order FROM spend s LEFT JOIN attr a ON s.channel = a.channel ORDER BY s.channel"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"channel\", \"spend_per_attributed_order\"], [\"affiliate\", 44.12476415094339], [\"email\", 15.907685950413226], [\"search\", 131.6186046511628], [\"social\", 99.29709999999999]]"
+ },
+ {
+  "role": "assistant",
+  "content": "For October 2026 (Oct 1\u201331, data complete through as_of 2026-11-30), marketing spend per attributed order was about $44.12 for affiliate, $15.91 for email, $131.62 for search, and $99.30 for social. Attributed orders are distinct non-cancelled orders from non-test customers, joined to campaign channel; spend is total spend_usd for the month by channel."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

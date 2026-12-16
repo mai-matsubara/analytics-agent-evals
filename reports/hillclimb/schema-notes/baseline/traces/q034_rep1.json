@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was the stockout rate for Electronics products in November 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"stockout rate (share of Electronics product-warehouse-days with on_hand_units = 0)\"], \"time_start\": \"2026-11-01\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"Stockout rate is an inventory measure that can be computed from inventory_daily as the share of Electronics product-warehouse snapshots with zero on-hand units. November 2026 resolves to 2026-11-01 through 2026-11-30, which falls within the as_of date, so the data is complete.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT CAST(SUM(CASE WHEN i.on_hand_units = 0 THEN 1 ELSE 0 END) AS DOUBLE) / COUNT(*) AS stockout_rate FROM inventory_daily i JOIN products p ON i.product_id = p.product_id WHERE p.category = 'Electronics' AND i.snapshot_date >= DATE '2026-11-01' AND i.snapshot_date <= DATE '2026-11-30'"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"stockout_rate\"], [0.15281803542673109]]"
+ },
+ {
+  "role": "assistant",
+  "content": "For November 2026 (2026-11-01 through 2026-11-30, the full month and within the as_of date), the stockout rate for Electronics products was about 15.3%. This is a product-day rate: each daily inventory snapshot counts as one observation, and a snapshot is a stockout when on_hand_units is exactly 0."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was the stockout rate by warehouse region in November 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"stockout_rate\"], \"time_start\": \"2026-11-01\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"The question maps to inventory_daily joined to warehouses for region, and November 2026 falls fully within the as_of date of 2026-11-30. A stockout can be defined as a snapshot with on_hand_units = 0, so the rate is the share of warehouse-product-day snapshots with zero on-hand units, grouped by warehouse region.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT w.region, AVG(CASE WHEN i.on_hand_units = 0 THEN 1.0 ELSE 0.0 END) AS stockout_rate FROM inventory_daily i JOIN warehouses w ON i.warehouse_id = w.warehouse_id WHERE i.snapshot_date BETWEEN DATE '2026-11-01' AND DATE '2026-11-30' GROUP BY w.region ORDER BY w.region"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"region\", \"stockout_rate\"], [\"APAC\", 0.14366666666666666], [\"EU\", 0.148], [\"NA\", 0.14916666666666667]]"
+ },
+ {
+  "role": "assistant",
+  "content": "For November 2026 (2026-11-01 to 2026-11-30, daily inventory snapshots), the stockout rate was about 14.4% in APAC, 14.8% in EU, and 14.9% in NA. The rate is the share of warehouse-day snapshots with on_hand_units equal to 0, averaged across all snapshots in each region."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

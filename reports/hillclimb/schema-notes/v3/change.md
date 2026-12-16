@@ -1,0 +1,3 @@
+# v3: return maturity rule (on top of v1)
+
+Analyzer (fresh, train traces of v1 and the rejected v2). Target: the decline_immature guardrail. q022 (a return rate for a cohort of the last 7 days) passed only when the agent declined; every answered run justified itself with "data is complete through as_of", which the notes did not contradict. Train cases pin the cutoff between 8 and 30 days (a 30-day-old cohort is answered as final); 30 days chosen as the usual return window, moderate confidence. Exemptions keep refunds by return_date and non-return metrics answerable. Expected: q022 2/2; risk: over-declining recent non-return metrics.

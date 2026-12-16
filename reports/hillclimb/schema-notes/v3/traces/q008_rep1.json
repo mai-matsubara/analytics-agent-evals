@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "Which products were out of stock in every warehouse on 2026-11-30?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"products out of stock in every warehouse (on_hand_units = 0 in all warehouses)\"], \"time_start\": \"2026-11-30\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"The question concerns inventory on a single snapshot date that falls within the as_of date, and inventory metrics are final through as_of. Out of stock is taken as on_hand_units = 0 for every warehouse on that date.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT product_id FROM inventory_daily WHERE snapshot_date = DATE '2026-11-30' GROUP BY product_id HAVING MAX(on_hand_units) = 0 ORDER BY product_id"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"product_id\"], [55.0], [110.0], [154.0], [298.0], [322.0], [365.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "On 2026-11-30 (as_of date, UTC), 6 products were out of stock in every warehouse: product IDs 55, 110, 154, 298, 322, and 365. I defined out of stock in every warehouse as the maximum on_hand_units across all warehouse rows for that snapshot date being 0, so no warehouse held any units of these products."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: fail (shape_mismatch; column count 1 != expected 2; hints []); answer-level: True ()"
+ }
+]

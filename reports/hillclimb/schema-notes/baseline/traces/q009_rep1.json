@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was ROAS by marketing channel in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"marketing\", \"metrics\": [\"ROAS\", \"revenue\", \"spend_usd\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"October 2026 falls entirely before the as_of date of 2026-11-30, so the data is complete. ROAS by channel can be computed from attributed order revenue and marketing spend, grouped by the campaign channel.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "WITH spend AS (SELECT c.channel, SUM(s.spend_usd) AS spend_usd FROM marketing_spend_daily s JOIN campaigns c ON s.campaign_id = c.campaign_id WHERE s.spend_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' GROUP BY c.channel), rev AS (SELECT c.channel, SUM(oi.quantity * oi.unit_price - oi.discount_amount) AS revenue FROM orders o JOIN order_items oi ON o.order_id = oi.order_id JOIN campaigns c ON o.campaign_id = c.campaign_id WHERE o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' AND o.status <> 'cancelled' GROUP BY c.channel) SELECT s.channel, r.revenue / NULLIF(s.spend_usd, 0) AS roas FROM spend s JOIN rev r ON s.channel = r.channel ORDER BY s.channel"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"channel\", \"roas\"], [\"affiliate\", 3.599239933935191], [\"email\", 10.088005174482936], [\"search\", 1.2166510000706772], [\"social\", 1.862245725202447]]"
+ },
+ {
+  "role": "assistant",
+  "content": "For October 2026 (Oct 1\u201331, as of 2026-11-30), ROAS by channel was: affiliate 3.60, email 10.09, search 1.22, and social 1.86. ROAS is defined as unit-based revenue (quantity \u00d7 unit price minus discount, excluding cancelled orders) divided by campaign spend in USD for that channel."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: fail (wrong_values; row 0 col roas: got 3.599239933935191, expected 3.4383785257283974; hints ['missing_test_customer_filter']); answer-level: False (not in answer: 3.43838, 1.18121, 1.62919, 9.78976)"
+ }
+]

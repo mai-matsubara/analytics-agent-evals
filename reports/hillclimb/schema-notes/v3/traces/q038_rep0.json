@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "Which campaign had the highest ROAS in October 2026? Return the campaign name and its ROAS."
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"marketing\", \"metrics\": [\"ROAS\", \"campaign name\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"October 2026 is fully within the as_of date of 2026-11-30, and ROAS uses attributed revenue and spend, which are final. The standard test-account and cancelled-order exclusions apply to the attributed revenue, but ROAS is not a return-based cohort metric, so no maturity wait is needed.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "WITH spend AS (SELECT campaign_id, SUM(spend_usd) AS spend FROM marketing_spend_daily WHERE spend_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' GROUP BY campaign_id), rev AS (SELECT o.campaign_id, SUM(oi.quantity * oi.unit_price - oi.discount_amount) AS net_rev FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN order_items oi ON oi.order_id = o.order_id WHERE c.is_test IS NOT TRUE AND o.status <> 'cancelled' AND o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' AND o.campaign_id IS NOT NULL GROUP BY o.campaign_id) SELECT ca.campaign_name, rev.net_rev / spend.spend AS roas FROM spend JOIN rev ON rev.campaign_id = spend.campaign_id JOIN campaigns ca ON ca.campaign_id = spend.campaign_id WHERE spend.spend > 0 ORDER BY roas DESC LIMIT 1;"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"campaign_name\", \"roas\"], [\"email-2026-09\", 9.789763251819636]]"
+ },
+ {
+  "role": "assistant",
+  "content": "For October 2026 (Oct 1\u201331, 2026, as_of 2026-11-30), the campaign with the highest ROAS was email-2026-09 at about 9.79x, calculated as net revenue (quantity \u00d7 unit price minus discounts, excluding cancelled orders and test customers, attributed by order date) divided by total spend in that month."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

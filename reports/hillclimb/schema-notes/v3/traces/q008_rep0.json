@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "Which products were out of stock in every warehouse on 2026-11-30?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"out_of_stock_products_all_warehouses\"], \"time_start\": \"2026-11-30\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"The question concerns inventory snapshots on a single date, which is within the data window through as_of 2026-11-30 and is not subject to return maturity rules. Out of stock in every warehouse can be determined from inventory_daily on_hand_units for that snapshot_date.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT i.product_id FROM inventory_daily i WHERE i.snapshot_date = DATE '2026-11-30' AND i.on_hand_units <= 0 GROUP BY i.product_id HAVING COUNT(DISTINCT i.warehouse_id) = (SELECT COUNT(*) FROM warehouses)"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"product_id\"], [55.0], [110.0], [154.0], [298.0], [322.0], [365.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "On 2026-11-30 (as_of date), six products were out of stock in every warehouse: product IDs 55, 110, 154, 298, 322, and 365. This is a product-level definition: a product counts only if its on-hand units were zero or less in all warehouses on that snapshot date, with the warehouse count taken from the warehouses table."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: fail (shape_mismatch; column count 1 != expected 2; hints []); answer-level: True ()"
+ }
+]

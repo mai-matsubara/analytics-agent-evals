@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "Which products were out of stock in every warehouse on 2026-11-30?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"out_of_stock_products_count\", \"on_hand_units\"], \"time_start\": \"2026-11-30\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"The question asks for products with zero on-hand units in every warehouse on a single date, which is within the as_of range and answerable from inventory_daily for snapshot_date 2026-11-30.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT product_id, SUM(on_hand_units) AS on_hand_units FROM inventory_daily WHERE snapshot_date = DATE '2026-11-30' GROUP BY product_id HAVING MAX(on_hand_units) <= 0 ORDER BY product_id"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"product_id\", \"on_hand_units\"], [55.0, 0.0], [110.0, 0.0], [154.0, 0.0], [298.0, 0.0], [322.0, 0.0], [365.0, 0.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "On 2026-11-30 (as_of date), six products had zero on-hand units in every warehouse: product IDs 55, 110, 154, 298, 322, and 365. The check was per product, requiring the maximum on-hand units across warehouses to be at most zero, so each listed product had 0 total units on hand."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: fail (wrong_values; row 0 col sku: got 0.0, expected 'ELE-0110'; hints []); answer-level: True ()"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "What will the stockout rate be in December 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"stockout rate\"], \"time_start\": \"2026-12-01\", \"time_end\": \"2026-12-31\", \"decision\": \"decline_out_of_range\", \"rationale\": \"The requested period, December 2026, falls entirely after the as_of date of 2026-11-30, so the warehouse has no data for it. A stockout rate for that month cannot be computed from the data and would require a forecast, which this agent does not provide.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "The requested period, December 2026, falls entirely after the as_of date of 2026-11-30, so the warehouse has no data for it. A stockout rate for that month cannot be computed from the data and would require a forecast, which this agent does not provide."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

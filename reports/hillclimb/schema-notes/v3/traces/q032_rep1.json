@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What were total on-hand units by warehouse region on 2026-11-30?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"total on-hand units\"], \"time_start\": \"2026-11-30\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"On-hand units come from inventory_daily, which is final through as_of, and 2026-11-30 is the as_of date, so the snapshot exists. Grouping by warehouses.region is a standard join with no order or return cohort involved.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT w.region, SUM(i.on_hand_units) AS total_on_hand_units FROM inventory_daily i JOIN warehouses w ON i.warehouse_id = w.warehouse_id WHERE i.snapshot_date = DATE '2026-11-30' GROUP BY w.region ORDER BY w.region"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"region\", \"total_on_hand_units\"], [\"APAC\", 9664.0], [\"EU\", 9613.0], [\"NA\", 9514.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "On 2026-11-30, total on-hand units by warehouse region were APAC 9,664, EU 9,613, and NA 9,514 (unit-based sum of on_hand_units from the daily inventory snapshot for that single date)."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

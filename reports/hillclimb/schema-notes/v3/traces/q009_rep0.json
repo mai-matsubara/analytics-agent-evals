@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was ROAS by marketing channel in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"marketing\", \"metrics\": [\"ROAS\", \"attributed revenue\", \"spend_usd\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"ROAS is attributed net revenue divided by marketing spend, grouped by campaign channel, for October 2026, which lies within the as_of date. Standard test-account and cancelled-order exclusions apply to attributed revenue, and no return-maturity constraint applies because ROAS does not depend on returns.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "WITH spend AS (SELECT c.channel, SUM(s.spend_usd) AS spend_usd FROM marketing_spend_daily s JOIN campaigns c ON c.campaign_id = s.campaign_id WHERE s.spend_date BETWEEN '2026-10-01' AND '2026-10-31' GROUP BY c.channel), rev AS (SELECT c.channel, SUM(oi.quantity * oi.unit_price - oi.discount_amount) AS attributed_revenue FROM orders o JOIN customers cu ON cu.customer_id = o.customer_id JOIN order_items oi ON oi.order_id = o.order_id JOIN campaigns c ON c.campaign_id = o.campaign_id WHERE o.order_date BETWEEN '2026-10-01' AND '2026-10-31' AND cu.is_test IS NOT TRUE AND o.status <> 'cancelled' GROUP BY c.channel) SELECT COALESCE(spend.channel, rev.channel) AS channel, rev.attributed_revenue AS attributed_revenue, spend.spend_usd AS spend_usd, rev.attributed_revenue / NULLIF(spend.spend_usd, 0) AS roas FROM spend FULL OUTER JOIN rev ON rev.channel = spend.channel ORDER BY channel"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"channel\", \"attributed_revenue\", \"spend_usd\", \"roas\"], [\"affiliate\", 32164.140000000003, 9354.449999999999, 3.4383785257283974], [\"email\", 37687.25999999999, 3849.6600000000008, 9.789763251819636], [\"search\", 33425.78000000001, 28298.000000000004, 1.1812064456852078], [\"social\", 32354.81999999997, 19859.42, 1.6291925947484858]]"
+ },
+ {
+  "role": "assistant",
+  "content": "For October 2026 (Oct 1\u201331, UTC, against as_of 2026-11-30), ROAS by channel was email 9.79 (revenue $37,687.26 on spend $3,849.66), affiliate 3.44 ($32,164.14 on $9,354.45), social 1.63 ($32,354.82 on $19,859.42), and search 1.18 ($33,425.78 on $28,298.00). ROAS here is attributed line-item revenue (quantity \u00d7 unit price minus discount, excluding test customers and cancelled orders) divided by campaign spend for the month."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "What was the unit return rate for orders placed in the last 7 days?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"unit return rate\"], \"time_start\": \"2026-11-24\", \"time_end\": \"2026-11-30\", \"decision\": \"decline_immature\", \"rationale\": \"The unit return rate is an order-cohort metric, so it is final only when the cohort's last order_date is on or before 2026-10-31. The last 7 days (2026-11-24 to 2026-11-30) end at as_of, so the orders are too recent and returns may still arrive.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "The unit return rate is an order-cohort metric, so it is final only when the cohort's last order_date is on or before 2026-10-31. The last 7 days (2026-11-24 to 2026-11-30) end at as_of, so the orders are too recent and returns may still arrive."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

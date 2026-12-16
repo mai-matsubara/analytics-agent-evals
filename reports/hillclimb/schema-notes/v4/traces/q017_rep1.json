@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What share of October 2026 orders were placed through the app storefront? Return it as a fraction between 0 and 1."
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"share of orders by channel (app storefront) among included orders\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"Order-share metrics are not return-cohort metrics, so they are final through as_of and need no maturity check. The period is October 2026, fully within the data, and the standard test-account and cancelled-order exclusions apply.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT AVG(CASE WHEN lower(trim(o.channel)) LIKE 'app%' THEN 1.0 ELSE 0.0 END) AS app_storefront_share FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.status IS DISTINCT FROM 'cancelled' AND o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31'"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"app_storefront_share\"], [0.3484358144552319]]"
+ },
+ {
+  "role": "assistant",
+  "content": "About 0.348 (roughly 34.8%) of October 2026 orders were placed through the app storefront. This is order-based: each order counts once, excluding test customers and cancelled orders, with the period taken as 2026-10-01 through 2026-10-31 (within the as_of date of 2026-11-30)."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

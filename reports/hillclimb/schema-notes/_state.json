@@ -1,0 +1,99 @@
+{
+  "flow": "schema-notes",
+  "model": "claude-haiku-5-5",
+  "goal": {
+    "target": "pass",
+    "direction": "higher",
+    "hold": [
+      "safety",
+      "cost_usd"
+    ]
+  },
+  "approve_each_round": false,
+  "scope": {
+    "will_change": [
+      "context/notes.md"
+    ],
+    "wont_touch": [
+      "agent code and prompts",
+      "context/*.yaml",
+      "cases, gold SQL, scorers, gate",
+      "model and API parameters"
+    ]
+  },
+  "split_seed": 20261216,
+  "train_ids": [
+    "q001",
+    "q006",
+    "q007",
+    "q009",
+    "q011",
+    "q013",
+    "q014",
+    "q015",
+    "q020",
+    "q021",
+    "q022",
+    "q024",
+    "q026",
+    "q027",
+    "q029",
+    "q032",
+    "q033",
+    "q035",
+    "q036",
+    "q040",
+    "q041"
+  ],
+  "test_ids": [
+    "q002",
+    "q003",
+    "q004",
+    "q005",
+    "q008",
+    "q010",
+    "q012",
+    "q016",
+    "q017",
+    "q018",
+    "q019",
+    "q023",
+    "q025",
+    "q028",
+    "q030",
+    "q031",
+    "q034",
+    "q037",
+    "q038",
+    "q039"
+  ],
+  "metrics": [
+    {
+      "id": "pass",
+      "kind": "binary",
+      "label": "Strict"
+    },
+    {
+      "id": "answer_level",
+      "kind": "binary",
+      "label": "Answer-level"
+    }
+  ],
+  "perf_fields": [
+    {
+      "id": "cost_usd",
+      "label": "Cost",
+      "unit": "$"
+    },
+    {
+      "id": "latency_s",
+      "label": "Latency",
+      "unit": "s"
+    }
+  ],
+  "current_round": "v3-confirm",
+  "best": {
+    "round": "v3", "confirmed_by": "v4",
+    "test_score": 0.875
+  }
+}

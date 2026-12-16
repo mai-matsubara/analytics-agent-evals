@@ -69,7 +69,30 @@ The eval was audited against the eval health checklist in the Claude Code `claud
   - Most conclusions rest on one run per configuration.
   - The clarify claim rests on 8 cases.
   - One case does not name the columns it expects.
-  - With the schema-only context, the agent cannot see edits to the context files, so an automated context hillclimb on that setting needs its own editable file.
+  - With the schema-only context, the agent cannot see edits to the context files, so an automated context hillclimb on that setting needs its own editable file. (Added: `--context-mode schema_notes`, used below.)
+
+### Did the automated fixes carry over to the held-out set?
+
+Starting from Haiku with the schema only (13 of 41 dev cases), an automated loop edited one free-form notes file, [`context/notes.md`](context/notes.md), following the hillclimb procedure in the same `claude-api` skill:
+- dev was split at random into 21 train and 20 test cases;
+- each round, a fresh analyzer read only the train transcripts and proposed one change;
+- a change was kept only if train and test both improved and the decline/clarify cases did not regress.
+
+| Round | Change to the notes | Train | Test | Decline/clarify (of 14) |
+|---|---|---|---|---|
+| 0 | empty (same prompt as schema only) | 43% | 25% | 10 |
+| 1 | standard row exclusions, net revenue base | 88% | 80% | 9 |
+| 2 | + relative dates (**reverted**: answered a period it should decline) | 90% | 85% | 8 |
+| 3 | + when return metrics are final | 100% | **88%** | 14 |
+| 4 | round 3 re-run, no change | 98% | 88% | 14 |
+
+- **Result on test, which the analyzer never read:** 25% to 88% (2 runs of each). That is +62 points, paired 95% interval [+42, +82].
+- **Size of the change:** the final notes are 300 words.
+- **Cost:** the whole loop cost $0.27.
+- **Round 2:** it raised accuracy but made the agent answer a return rate it should have declined, so the safety rule threw it out.
+- **Round 3:** it fixed those declines, including the two test cases the analyzer never saw.
+- **Held-out set:** pending.
+- **Record:** [report](reports/2026-12-16-hillclimb.md), [per-round record](reports/hillclimb/schema-notes/).
 
 ### Also measured: context vs. model size
 

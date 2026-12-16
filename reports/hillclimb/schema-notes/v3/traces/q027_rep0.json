@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "How many distinct customers placed an order in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"distinct customers with orders\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"Distinct customer counts are final through as_of, so no return maturity wait applies. October 2026 is fully within the data window, and the standard exclusions for test accounts and cancelled orders apply.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT COUNT(DISTINCT o.customer_id) AS distinct_customers FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_date >= DATE '2026-10-01' AND o.order_date <= DATE '2026-10-31' AND o.status <> 'cancelled' AND c.is_test = FALSE"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"distinct_customers\"], [2114.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "2,114 distinct customers placed a non-cancelled order in October 2026 (2026-10-01 through 2026-10-31), counting each customer once and excluding test accounts."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

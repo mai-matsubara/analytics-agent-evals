@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "How many orders were attributed to marketing campaigns in October 2026, by marketing channel?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"marketing\", \"metrics\": [\"attributed_orders_count\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"Attributed order counts are order-based, not return-based, so they are final through as_of and need no maturity check. The period October 2026 falls within the data window, and the standard test-account and cancelled-order exclusions apply, with channel taken from campaigns.channel.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT c.channel, COUNT(DISTINCT o.order_id) AS attributed_orders_count FROM orders o JOIN customers cu ON cu.customer_id = o.customer_id JOIN campaigns c ON c.campaign_id = o.campaign_id WHERE o.campaign_id IS NOT NULL AND cu.is_test IS NOT TRUE AND o.status IS DISTINCT FROM 'cancelled' AND o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' GROUP BY c.channel"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"channel\", \"attributed_orders_count\"], [\"social\", 200.0], [\"search\", 215.0], [\"email\", 242.0], [\"affiliate\", 212.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "For October 2026 (Oct 1\u201331, UTC), excluding test customers and cancelled orders, 869 distinct orders were attributed to marketing campaigns: email 242, search 215, affiliate 212, and social 200. Counts are order-based (distinct order IDs), not unit-based."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

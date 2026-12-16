@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "Which channel performed best in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"unknown\", \"metrics\": [], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"clarify\", \"rationale\": \"October 2026 is a complete month within the as_of date, so the period resolves cleanly. However, 'performed best' is undefined: it could mean net revenue, order count, ROAS, or return rate, and 'channel' exists in both orders and marketing data. The user needs to specify the metric and the channel source.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "October 2026 is a complete month within the as_of date, so the period resolves cleanly. However, 'performed best' is undefined: it could mean net revenue, order count, ROAS, or return rate, and 'channel' exists in both orders and marketing data. The user needs to specify the metric and the channel source."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

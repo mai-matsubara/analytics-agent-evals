@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was average order value by storefront channel over the last 7 days?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"average order value\"], \"time_start\": \"2026-11-24\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"The last 7 days resolve against the as_of date of 2026-11-30 to 2026-11-24 through 2026-11-30, which is within the complete data range. Average order value by storefront channel can be computed from orders.channel and order_items.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT o.channel, AVG(t.order_total) AS avg_order_value FROM orders o JOIN customers c ON c.customer_id = o.customer_id AND c.is_test = FALSE JOIN (SELECT order_id, SUM(quantity * unit_price - discount_amount) AS order_total FROM order_items GROUP BY order_id) t ON t.order_id = o.order_id WHERE o.order_date BETWEEN DATE '2026-11-24' AND DATE '2026-11-30' AND COALESCE(o.status, '') <> 'cancelled' GROUP BY o.channel"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"channel\", \"avg_order_value\"], [\"marketplace\", 143.8842857142857], [\"web\", 146.19132286995514], [\"app\", 142.66476973684212]]"
+ },
+ {
+  "role": "assistant",
+  "content": "Over the last 7 days (2026-11-24 through 2026-11-30, based on as_of 2026-11-30), average order value was about $143.88 for marketplace, $146.19 for web, and $142.66 for app. Orders are counted order-based, excluding test customers and cancelled orders, with order totals computed as sum of quantity times unit price minus discount."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

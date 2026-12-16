@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "Which channel performed best in October 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"unknown\", \"metrics\": [], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"clarify\", \"rationale\": \"October 2026 is a resolvable, in-range period, but 'best performed' does not name a measure. Revenue, order count, ROAS, and cost per order would give different answers, and 'channel' could refer to orders.channel or campaigns.channel, so the user should specify both.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "October 2026 is a resolvable, in-range period, but 'best performed' does not name a measure. Revenue, order count, ROAS, and cost per order would give different answers, and 'channel' could refer to orders.channel or campaigns.channel, so the user should specify both."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What share of October 2026 net revenue came from campaign-attributed orders? Return it as a fraction between 0 and 1."
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"share_of_net_revenue_from_campaign_attributed_orders\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"October 2026 is fully within the data window ending 2026-11-30, so net revenue (order items less returns) and campaign-attributed orders (campaign_id not null) can be computed as a fraction directly.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "WITH oct AS (SELECT o.order_id, o.campaign_id FROM orders o WHERE o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' AND o.status <> 'cancelled'), returns_by_item AS (SELECT order_item_id, SUM(refund_amount) AS refund FROM returns GROUP BY order_item_id), item_net AS (SELECT oct.campaign_id, oi.quantity * oi.unit_price - oi.discount_amount - COALESCE(r.refund, 0) AS net FROM order_items oi JOIN oct ON oct.order_id = oi.order_id LEFT JOIN returns_by_item r ON r.order_item_id = oi.order_item_id) SELECT SUM(CASE WHEN campaign_id IS NOT NULL THEN net ELSE 0 END) / SUM(net) AS campaign_attributed_share FROM item_net"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"campaign_attributed_share\"], [0.31888795052059354]]"
+ },
+ {
+  "role": "assistant",
+  "content": "About 0.319 (roughly 31.9%) of October 2026 net revenue came from campaign-attributed orders. This uses item-level net revenue (quantity \u00d7 unit price, minus discounts and refunds) for non-cancelled orders dated 1\u201331 October 2026, with the share calculated as campaign-attributed net divided by total net."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: fail (wrong_values; row 0 col attributed_revenue_share: got 0.31888795052059354, expected 0.31804207341708784; hints ['missing_test_customer_filter']); answer-level: False (not in answer: 0.318042)"
+ }
+]

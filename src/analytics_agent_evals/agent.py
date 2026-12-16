@@ -16,9 +16,11 @@ Two context modes are the first comparison axis:
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import time
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, Literal
 
 import duckdb
@@ -41,6 +43,10 @@ ANSWER_PREVIEW_ROWS = 50
 
 class ContextMode(StrEnum):
     SCHEMA_ONLY = "schema_only"
+    # Schema only plus a free-form notes file (``AgentConfig.notes_path``). The notes
+    # start empty and are the one artifact an automated hillclimb edits; with empty
+    # notes the prompt is identical to SCHEMA_ONLY.
+    SCHEMA_NOTES = "schema_notes"
     FULL = "full"
 
 
@@ -96,6 +102,7 @@ def _system(task: str, context: str, as_of: dt.date) -> str:
 @dataclass
 class AgentConfig:
     context_mode: ContextMode = ContextMode.FULL
+    notes_path: Path | None = None  # read by SCHEMA_NOTES on every question
     max_attempts: int = 3
     max_rows: int = 1_000
     timeout_s: float = 10.0
@@ -160,11 +167,23 @@ class AnalyticsAgent:
         self.config = config or AgentConfig()
         self.allowed_tables = set(schema.tables)
         self.context_version = context_version()
+        if self.config.context_mode is ContextMode.SCHEMA_NOTES:
+            notes = self._notes()
+            digest = hashlib.sha256(notes.encode()).hexdigest()[:8] if notes else "empty"
+            self.context_version += f"+notes:{digest}"
 
     # -- context ----------------------------------------------------------------
+    def _notes(self) -> str:
+        path = self.config.notes_path
+        return path.read_text().strip() if path and path.exists() else ""
+
     def _context(self, domain: str | None) -> str:
         if self.config.context_mode is ContextMode.SCHEMA_ONLY:
             return render_schema_only(self.schema)
+        if self.config.context_mode is ContextMode.SCHEMA_NOTES:
+            notes = self._notes()
+            schema = render_schema_only(self.schema)
+            return f"{schema}\n\n# Notes\n{notes}" if notes else schema
         return render_full(self.schema, self.metrics, domain)
 
     # -- stages -----------------------------------------------------------------

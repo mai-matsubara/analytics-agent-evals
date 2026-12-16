@@ -164,3 +164,30 @@ def test_paired_is_narrower_than_unpaired_for_the_same_counts():
     paired = paired_bootstrap(a, b, draws=4000).difference
     unpaired = unpaired_bootstrap((30, 41), (30, 41), draws=4000)
     assert (paired.high - paired.low) < 0.6 * (unpaired.high - unpaired.low)
+
+
+def test_schema_notes_mechanism_is_wired(con, tmp_path):
+    """Empty notes render exactly the schema-only prompt; written notes reach the model."""
+    from analytics_agent_evals.agent import AgentConfig, AnalyticsAgent, ContextMode
+    from analytics_agent_evals.context import load_metrics, load_schema
+    from analytics_agent_evals.llm import ScriptedLLM
+
+    notes = tmp_path / "notes.md"
+    notes.write_text("")
+
+    def agent(mode):
+        return AnalyticsAgent(
+            ScriptedLLM([]),
+            con,
+            load_schema(),
+            load_metrics(),
+            AgentConfig(context_mode=mode, notes_path=notes),
+        )
+
+    empty = agent(ContextMode.SCHEMA_NOTES)
+    assert empty._context(None) == agent(ContextMode.SCHEMA_ONLY)._context(None)
+    assert empty.context_version.endswith("+notes:empty")
+    notes.write_text("Exclude test customers (customers.is_test).")
+    written = agent(ContextMode.SCHEMA_NOTES)
+    assert "# Notes\nExclude test customers" in written._context("sales_returns")
+    assert written.context_version != empty.context_version

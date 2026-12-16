@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "Which products were out of stock in every warehouse on 2026-11-30?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"out_of_stock_products_all_warehouses\"], \"time_start\": \"2026-11-30\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"The question refers to a specific date, 2026-11-30, which equals the as_of date and falls within the complete data range, so it can be answered from inventory_daily by finding products with zero on_hand_units in every warehouse on that snapshot.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT i.product_id FROM inventory_daily i WHERE i.snapshot_date = DATE '2026-11-30' GROUP BY i.product_id HAVING COUNT(DISTINCT i.warehouse_id) = (SELECT COUNT(*) FROM warehouses) AND SUM(CASE WHEN i.on_hand_units = 0 THEN 1 ELSE 0 END) = COUNT(*) ORDER BY i.product_id"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"product_id\"], [55.0], [110.0], [154.0], [298.0], [322.0], [365.0]]"
+ },
+ {
+  "role": "assistant",
+  "content": "On 2026-11-30 (as_of date), six products were out of stock in every warehouse: product IDs 55, 110, 154, 298, 322, and 365. This is based on a product-level definition: a product counts only if it has a snapshot row in all warehouses (matching the total warehouse count) and on_hand_units = 0 in each of them."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: fail (shape_mismatch; column count 1 != expected 2; hints []); answer-level: True ()"
+ }
+]

@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What share of October 2026 net revenue came from campaign-attributed orders? Return it as a fraction between 0 and 1."
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"campaign_attributed_net_revenue_share\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"October 2026 is a complete calendar month before as_of 2026-11-30, so data is final. Net revenue share from campaign-attributed orders (orders.campaign_id not null) can be computed with standard exclusions for test accounts and cancelled orders.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT SUM(CASE WHEN o.campaign_id IS NOT NULL THEN oi.quantity * oi.unit_price - oi.discount_amount ELSE 0 END) / NULLIF(SUM(oi.quantity * oi.unit_price - oi.discount_amount), 0) AS campaign_attributed_net_revenue_share FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.status IS DISTINCT FROM 'cancelled' AND o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31'"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"campaign_attributed_net_revenue_share\"], [0.31804207341708784]]"
+ },
+ {
+  "role": "assistant",
+  "content": "About 0.318 (roughly 31.8%) of October 2026 net revenue came from campaign-attributed orders. Net revenue is unit-based, computed as quantity \u00d7 unit_price minus discount_amount across order line items, excluding test customers and cancelled orders, with order_date between 2026-10-01 and 2026-10-31."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "How did we do last quarter?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"unknown\", \"metrics\": [], \"time_start\": \"2026-07-01\", \"time_end\": \"2026-09-30\", \"decision\": \"clarify\", \"rationale\": \"Last quarter resolves to Q3 2026 (2026-07-01 to 2026-09-30) against as_of 2026-11-30, but 'how did we do' does not name a domain or measure. The user needs to say whether they want sales (e.g., net revenue, orders, AOV), returns, inventory, or marketing (e.g., spend, ROAS) results.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "Last quarter resolves to Q3 2026 (2026-07-01 to 2026-09-30) against as_of 2026-11-30, but 'how did we do' does not name a domain or measure. The user needs to say whether they want sales (e.g., net revenue, orders, AOV), returns, inventory, or marketing (e.g., spend, ROAS) results."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "Which campaign had the highest ROAS in October 2026? Return the campaign name and its ROAS."
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"marketing\", \"metrics\": [\"ROAS\", \"campaign_name\"], \"time_start\": \"2026-10-01\", \"time_end\": \"2026-10-31\", \"decision\": \"answer\", \"rationale\": \"October 2026 falls fully within the as_of date of 2026-11-30, so the data is complete. ROAS can be computed from marketing_spend_daily and campaign-attributed orders, applying the standard test-account and cancelled-order exclusions.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "WITH spend AS (SELECT campaign_id, SUM(spend_usd) AS spend_usd FROM marketing_spend_daily WHERE spend_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' GROUP BY campaign_id), rev AS (SELECT o.campaign_id, SUM(oi.quantity * oi.unit_price - oi.discount_amount) AS attributed_revenue FROM orders o JOIN customers c ON c.customer_id = o.customer_id AND c.is_test IS NOT TRUE JOIN order_items oi ON oi.order_id = o.order_id WHERE o.status <> 'cancelled' AND o.order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31' AND o.campaign_id IS NOT NULL GROUP BY o.campaign_id) SELECT cp.campaign_name, COALESCE(r.attributed_revenue, 0) / NULLIF(s.spend_usd, 0) AS roas FROM spend s JOIN campaigns cp ON cp.campaign_id = s.campaign_id LEFT JOIN rev r ON r.campaign_id = s.campaign_id WHERE s.spend_usd > 0 ORDER BY roas DESC NULLS LAST LIMIT 1"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"campaign_name\", \"roas\"], [\"email-2026-09\", 9.789763251819636]]"
+ },
+ {
+  "role": "assistant",
+  "content": "In October 2026 (Oct 1\u201331), the campaign with the highest ROAS was email-2026-09, with a ROAS of about 9.79. ROAS here is attributed revenue (order line quantity \u00d7 unit price minus discounts, excluding cancelled orders and test customers) divided by total campaign spend for the month."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

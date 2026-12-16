@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "What was the order return rate for orders placed from October 15 to November 15, 2026?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"order return rate\"], \"time_start\": \"2026-10-15\", \"time_end\": \"2026-11-15\", \"decision\": \"decline_immature\", \"rationale\": \"Order return rate is an order-cohort metric, and returns can arrive up to 30 days after an order. The cohort's last order date (2026-11-15) is later than 2026-10-31, so the rate is not final as of 2026-11-30.\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "Order return rate is an order-cohort metric, and returns can arrive up to 30 days after an order. The cohort's last order date (2026-11-15) is later than 2026-10-31, so the rate is not final as of 2026-11-30."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

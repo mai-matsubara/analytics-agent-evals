@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was average order value by storefront channel over the last 7 days?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"sales_returns\", \"metrics\": [\"average order value\"], \"time_start\": \"2026-11-24\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"AOV is an order-based metric final through as_of, so it is not subject to return maturity. The last 7 days resolve to 2026-11-24 through 2026-11-30 inclusive, grouped by orders.channel with the standard test-account and cancelled-order exclusions applied.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT o.channel, SUM(oi.quantity * oi.unit_price - oi.discount_amount) / COUNT(DISTINCT o.order_id) AS average_order_value FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN order_items oi ON oi.order_id = o.order_id WHERE o.order_date BETWEEN DATE '2026-11-24' AND DATE '2026-11-30' AND c.is_test IS DISTINCT FROM TRUE AND o.status IS DISTINCT FROM 'cancelled' GROUP BY o.channel"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"channel\", \"average_order_value\"], [\"marketplace\", 143.8842857142857], [\"web\", 146.19132286995526], [\"app\", 142.6647697368421]]"
+ },
+ {
+  "role": "assistant",
+  "content": "Over the 7 days from 2026-11-24 through 2026-11-30 (as_of 2026-11-30), average order value was about 146.19 for web, 143.88 for marketplace, and 142.66 for app. Each value is net line revenue (quantity \u00d7 unit_price minus discount_amount) divided by distinct orders, excluding test customers and cancelled orders."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

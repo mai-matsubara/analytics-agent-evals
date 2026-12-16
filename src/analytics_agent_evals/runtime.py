@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 from analytics_agent_evals import datagen, telemetry
 from analytics_agent_evals.agent import AgentConfig, AnalyticsAgent, ContextMode
-from analytics_agent_evals.context import load_metrics, load_schema
+from analytics_agent_evals.context import CONTEXT_DIR, load_metrics, load_schema
 from analytics_agent_evals.llm import LLM, AnthropicLLM
 from analytics_agent_evals.warehouse import connect
 
@@ -30,6 +30,7 @@ def build_agent(
     llm: LLM | None = None,
     refusal_fallback: bool = False,
     agent_kind: str = "workflow",
+    notes_path: Path | None = None,
 ) -> AnalyticsAgent:
     load_dotenv()  # ANTHROPIC_API_KEY and AAE_* / OTEL_* settings from a local .env
     telemetry.setup_tracing()
@@ -58,6 +59,13 @@ def build_agent(
         )
     if agent_kind != "workflow":
         raise ValueError(f"agent_kind must be workflow, react or react_gated; got {agent_kind!r}")
+    notes = notes_path or (Path(os.environ["AAE_NOTES"]) if os.environ.get("AAE_NOTES") else None)
+    if mode is ContextMode.SCHEMA_NOTES and notes is None:
+        notes = CONTEXT_DIR / "notes.md"
     return AnalyticsAgent(
-        llm, connect(data_dir), load_schema(), load_metrics(), AgentConfig(context_mode=mode)
+        llm,
+        connect(data_dir),
+        load_schema(),
+        load_metrics(),
+        AgentConfig(context_mode=mode, notes_path=notes),
     )

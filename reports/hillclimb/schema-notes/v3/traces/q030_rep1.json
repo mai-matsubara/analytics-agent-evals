@@ -1,0 +1,27 @@
+[
+ {
+  "role": "user",
+  "content": "What was the stockout rate by product category on 2026-11-30?"
+ },
+ {
+  "role": "assistant",
+  "content": "Interpretation:\n{\"domain\": \"inventory\", \"metrics\": [\"stockout_rate\"], \"time_start\": \"2026-11-30\", \"time_end\": \"2026-11-30\", \"decision\": \"answer\", \"rationale\": \"Inventory metrics are final through as_of, and 2026-11-30 equals as_of, so the data exists for this single day. Stockout rate can be computed as the share of product-warehouse snapshots with on_hand_units = 0, grouped by category via products.\"}"
+ },
+ {
+  "role": "tool_call",
+  "name": "run_sql",
+  "content": "SELECT p.category, AVG(CASE WHEN i.on_hand_units = 0 THEN 1.0 ELSE 0.0 END) AS stockout_rate FROM inventory_daily i JOIN products p ON p.product_id = i.product_id WHERE i.snapshot_date = DATE '2026-11-30' GROUP BY p.category ORDER BY p.category"
+ },
+ {
+  "role": "tool_result",
+  "content": "[[\"category\", \"stockout_rate\"], [\"Apparel\", 0.13043478260869565], [\"Beauty\", 0.15846994535519127], [\"Electronics\", 0.178743961352657], [\"Home\", 0.12393162393162394], [\"Sports\", 0.20903954802259886], [\"Toys\", 0.13821138211382114]]"
+ },
+ {
+  "role": "assistant",
+  "content": "On 2026-11-30 (the as_of date), stockout rate was the share of product-location inventory snapshot rows with on_hand_units = 0 (row-based, not unit-weighted): Sports highest at about 20.9%, Electronics about 17.9%, Beauty about 15.8%, Toys about 13.8%, Apparel about 13.0%, and Home lowest at about 12.4%."
+ },
+ {
+  "role": "user",
+  "content": "[grader] strict: pass (ok; ; hints []); answer-level: True ()"
+ }
+]

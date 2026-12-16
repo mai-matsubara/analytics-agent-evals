@@ -307,7 +307,15 @@ def main(argv: list[str] | None = None) -> None:
 
     p = argparse.ArgumentParser(description="Run eval cases against the live agent (uses the API).")
     p.add_argument("--model", default=None, help="default: AAE_MODEL or claude-sonnet-5-5")
-    p.add_argument("--context-mode", choices=["schema_only", "full"], default="full")
+    p.add_argument(
+        "--context-mode", choices=["schema_only", "schema_notes", "full"], default="full"
+    )
+    p.add_argument(
+        "--notes",
+        type=Path,
+        default=None,
+        help="notes file for --context-mode schema_notes (default: context/notes.md)",
+    )
     p.add_argument(
         "--agent",
         choices=["workflow", "react", "react_gated"],
@@ -322,7 +330,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, default=None)
     args = p.parse_args(argv)
 
-    agent = build_agent(model=args.model, context_mode=args.context_mode, agent_kind=args.agent)
+    agent = build_agent(
+        model=args.model,
+        context_mode=args.context_mode,
+        agent_kind=args.agent,
+        notes_path=args.notes,
+    )
     cases = load_cases(args.cases)
     if args.ids:
         cases = [c for c in cases if c.id in set(args.ids)]
