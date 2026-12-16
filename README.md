@@ -120,6 +120,17 @@ The analyzer worked the rules out from the graded examples:
 - **What did not improve:** held-out by expected behaviour (runs, empty → notes) is answer 6/28 → 27/28, decline as not final 2/4 → 4/4, decline as out of range 4/4 → 4/4, clarify 2/4 → 2/4. The notes have no rule for clarifying, and no train failure pointed to one.
 - **Record:** [report](reports/2026-12-16-hillclimb.md), [per-round record](reports/hillclimb/schema-notes/).
 
+### What this does and does not show
+
+A graded eval set can write most of the context an agent needs, but only the parts the set covers, and a person still has to check the result.
+
+- **The notes only learn rules the cases exercise.** Clarifying never improved because no practice case failed on it. A gap in the eval set becomes a gap in the notes.
+- **The domain knowledge does not go away; it moves.** Someone who knows the definitions still has to write the gold SQL. The work shifts from writing definitions to writing graded examples, which is often easier for the people who know the right answers.
+- **Inferred rules can be wrong.** The practice cases only placed the return cutoff somewhere between 8 and 30 days; 30 was the analyzer's choice. The notes are short and readable, so a person should review them before relying on them.
+- **The held-out check is narrow.** It is 20 cases written by the same author on the same data, so question types unlike the dev set are untested.
+
+In practice: write the core definitions by hand, and use the eval set and a loop like this one to find and fill the gaps.
+
 ### Also measured: context vs. model size
 
 With the fixed workflow, a small model with good context beat a large model without it: Haiku with the full context scored 41 of 41 on dev and 19 of 20 held-out for about $0.03 per run; Sonnet with the schema only scored 20 of 41 and 11 of 20 for about $0.29. See [Sonnet vs. Haiku](reports/2026-12-14-sonnet-vs-haiku.md) and [Haiku schema only vs. full](reports/2026-12-14-haiku-schema-only-vs-full.md).
