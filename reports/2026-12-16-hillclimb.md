@@ -15,6 +15,7 @@
 
 **Loop**
 - Each round, a fresh analyzer (a subagent) read only train transcripts (`results.jsonl` rows and traces) and proposed one change. It never saw test cases, gold SQL or context files.
+- Each transcript includes the scorer's line: expected value, expected behaviour and SQL-diff hints such as `missing_test_customer_filter`. The rules in the notes were worked out from these graded examples, much as a supervised model learns from labelled data.
 - Every round ran all 41 cases twice.
 - A change was kept only if train and test both improved and the 14 decline/clarify cases did not regress.
 

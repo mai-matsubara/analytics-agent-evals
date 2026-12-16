@@ -71,12 +71,40 @@ The eval was audited against the eval health checklist in the Claude Code `claud
   - One case does not name the columns it expects.
   - With the schema-only context, the agent cannot see edits to the context files, so an automated context hillclimb on that setting needs its own editable file. (Added: `--context-mode schema_notes`, used below.)
 
-### Did the automated fixes carry over to the held-out set?
+### Three ways to give the agent context
 
-Starting from Haiku with the schema only (13 of 41 dev cases), an automated loop edited one free-form notes file, [`context/notes.md`](context/notes.md), following the hillclimb procedure in the same `claude-api` skill:
-- dev was split at random into 21 train and 20 test cases;
-- each round, a fresh analyzer read only the train transcripts and proposed one change;
-- a change was kept only if train and test both improved and the decline/clarify cases did not regress.
+Same agent and the same small model (Haiku, fixed workflow). Only what the agent is told about the data changes.
+
+| Context | Who wrote it | Size | Dev | Held-out (20) |
+|---|---|---|---|---|
+| Schema only: table and column names | — | ~100 words | 32% (13/41) | 35% |
+| **Schema + notes written by an automated loop** | an AI analyzer, from graded practice questions | ~300 words | **88%** (test half) | **93%** |
+| Full context: metric definitions, filters, caveats | written by hand with the data | ~1,100 words | 100% (41/41) | 95% |
+
+- **Run counts:** the held-out runs for schema only and for the notes are 2 runs each; full context is 1 run.
+- **Dev for full context is optimistic:** dev was written alongside the full context.
+- **The notes recover almost all of the gap.** They are under a third of the size of the hand-written context and took about $0.27 to produce.
+- **They were not guessed from nothing.** See how below.
+
+### How the notes were produced: a hillclimb with a train / test / held-out split
+
+The loop followed the hillclimb procedure in the same `claude-api` skill. It works like supervised learning, except that what changes is a text file, [`context/notes.md`](context/notes.md), instead of model weights.
+
+| Supervised learning | This loop |
+|---|---|
+| Labelled training data | 21 practice ("train") cases, drawn at random from dev. Each graded run shows the agent's SQL and answer, the expected value, the expected behaviour, and the scorer's hints (e.g. `missing_test_customer_filter`). |
+| Validation set | The other 20 dev cases ("test"). Scored every round to decide what to keep; never shown to the analyzer. |
+| Test set | The 20 held-out cases. Written separately, measured once at the end, aggregates only. |
+| Gradient step | A fresh AI analyzer reads the train runs and proposes one change to the notes. |
+
+A change was kept only if both of these held:
+- train and test both improved;
+- the 14 cases that should be declined or clarified did not regress.
+
+The analyzer worked the rules out from the graded examples:
+- **Row exclusions:** the scorer's hints named them.
+- **Net revenue does not subtract refunds:** the expected value equalled the agent's number plus exactly the refund total.
+- **A 30-day cutoff for return metrics:** a 7-day-old order cohort was expected to be declined, and a 30-day-old one answered.
 
 | Round | Change to the notes | Train | Test | Decline/clarify (of 14) |
 |---|---|---|---|---|
@@ -86,16 +114,10 @@ Starting from Haiku with the schema only (13 of 41 dev cases), an automated loop
 | 3 | + when return metrics are final | 100% | **88%** | 14 |
 | 4 | round 3 re-run, no change | 98% | 88% | 14 |
 
-- **Result on test, which the analyzer never read:** 25% to 88% (2 runs of each). That is +62 points, paired 95% interval [+42, +82].
-- **Size of the change:** the final notes are 300 words.
-- **Cost:** the whole loop cost $0.27.
-- **Round 2:** it raised accuracy but made the agent answer a return rate it should have declined, so the safety rule threw it out.
-- **Round 3:** it fixed those declines, including the two test cases the analyzer never saw.
-- **Held-out set:** 20 cases written separately and never opened by the loop or the session running it, 2 runs each.
-  - Strict accuracy rose from 35% [18, 57] with empty notes to 93% [73, 98] with the final notes: paired +57 points [+35, +78]. 12 cases were right only with the notes, none only without. The answer-level score moved identically.
-  - So the gain carried over almost unchanged (test +62, held-out +57).
-  - By expected behaviour (runs, empty → notes): answer 6/28 → 27/28; decline as not final 2/4 → 4/4; decline as out of range 4/4 → 4/4; clarify 2/4 → 2/4.
-  - The maturity rule carried over. Clarify did not improve: the notes have no rule for it, and no train failure pointed to one.
+- **Test (never read by the analyzer):** 25% → 88%, paired +62 points [+42, +82].
+- **Held-out (never seen by the loop or the session running it):** 35% [18, 57] → 93% [73, 98], paired +57 points [+35, +78]. 12 cases were right only with the notes and none only without; the answer-level score moved identically.
+- **Generalisation:** the gain carried over almost unchanged, so the notes hold general rules, not memorised answers.
+- **What did not improve:** held-out by expected behaviour (runs, empty → notes) is answer 6/28 → 27/28, decline as not final 2/4 → 4/4, decline as out of range 4/4 → 4/4, clarify 2/4 → 2/4. The notes have no rule for clarifying, and no train failure pointed to one.
 - **Record:** [report](reports/2026-12-16-hillclimb.md), [per-round record](reports/hillclimb/schema-notes/).
 
 ### Also measured: context vs. model size
