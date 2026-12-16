@@ -37,7 +37,13 @@ What this shows:
 
 Reports: [Haiku](reports/2026-12-14-workflow-vs-react-haiku.md), [Sonnet](reports/2026-12-14-workflow-vs-react-sonnet.md), [gated variant](reports/2026-12-14-react-gated-haiku.md), [strict vs. answer-level](reports/2026-12-14-strict-vs-answer-level.md). Decision records: [ADR-0008](docs/adr/0008-workflow-vs-react.md), [ADR-0009](docs/adr/0009-strict-and-answer-level-scores.md).
 
-**How sure are these differences?** Each configuration ran once, so the intervals below resample cases (paired bootstrap, 95%) and understate run-to-run noise. On dev, ReAct vs. the workflow with the full context is −10 points [−20, −2] for Haiku and −12 [−24, 0] for Sonnet; the context effect (+68 [+54, +83]) dwarfs every agent-design effect. On the 20 held-out cases no single difference between agent designs is distinguishable from noise; the clarify result above is the one that holds when pooled. Details: [eval audit](reports/2026-12-16-eval-audit.md).
+**How sure are these differences?** Each configuration ran once, so the intervals below resample cases (paired bootstrap, 95%) and understate run-to-run noise. On dev, ReAct vs. the workflow with the full context is −10 points [−20, −2] for Haiku and −12 [−24, 0] for Sonnet; the context effect (+68 [+54, +83]) dwarfs every agent-design effect. On the 20 held-out cases, the paired intervals are as follows:
+
+- Haiku workflow: 0.95 [0.76, 0.99].
+- Haiku ReAct and the gated variant: 0.85 [0.64, 0.95] each.
+- Every difference from the workflow is within noise. ReAct and the gated variant are each −10 [−25, 0] strict, and the gated variant is ±0 at answer level.
+
+The held-out set points the same way as dev but cannot separate the designs on its own. The clarify result above is the one that holds when pooled. Details: [eval audit](reports/2026-12-16-eval-audit.md).
 
 ### Two scores, one gate
 

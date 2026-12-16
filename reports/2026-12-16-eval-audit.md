@@ -104,12 +104,26 @@ With one run per configuration these intervals cover which cases happen to be in
 | ReAct vs. workflow, Sonnet schema only | +2 [−10, +15] | +7 [−5, +20] | Within noise |
 | **Clarify cases, loop without a decision step vs. workflow** (both models, dev and held-out pooled) | 1 of 8 vs. 7 of 8 | | Holds (one-sided Fisher exact p = 0.005) |
 
-**Held-out set (from published counts, full context, 20 cases):** no single difference between configurations is distinguishable from noise on 20 cases.
+**Held-out set (full context, 20 cases, one run each).** `aae-ci` was run on the redacted held-out run files, which keep only case ids and pass/fail, in the session that holds them. Only the aggregates below were passed on.
 
-- Haiku ReAct vs. workflow: −10 [−30, +5] strict.
-- Sonnet ReAct vs. workflow: −15 [−30, 0] strict.
+| Configuration | Strict [95%] | Answer-level [95%] |
+|---|---|---|
+| Haiku, workflow | 0.95 [0.76, 0.99] | 0.95 [0.76, 0.99] |
+| Haiku, ReAct | 0.85 [0.64, 0.95] | 0.90 [0.70, 0.97] |
+| Haiku, ReAct gated | 0.85 [0.64, 0.95] | 0.95 [0.76, 0.99] |
+| Sonnet, workflow | 1.00 [0.84, 1.00] | 1.00 [0.84, 1.00] |
+| Sonnet, ReAct | 0.85 [0.64, 0.95] | 0.90 [0.70, 0.97] |
 
-The redacted held-out rows keep the case ids and pass/fail, so a paired interval can be computed without the case content (`aae-ci` on the run files); that is for the session that holds the held-out runs.
+Paired differences from Haiku workflow, strict:
+
+- Haiku ReAct: −10 [−25, 0]
+- Haiku ReAct gated: −10 [−25, 0]
+- Sonnet workflow: +5 [0, +15]
+- Sonnet ReAct: −10 [−25, 0]
+
+At answer level, ReAct gated is ±0 and every other difference is within 5 points. None of these differences is distinguishable from noise on 20 cases.
+
+The held-out set points the same way as dev, but on its own it cannot separate the agent designs. The clarify result, pooled across both sets, is the one that holds.
 
 **Gate thresholds.** The gate allows one newly failing case and a 5-point accuracy drop. Both are below the single-run noise floor of about ±16 points (1/√41), so the gate errs toward false alarms. That is the intended direction for a safety gate. Decisions that depend on it should use 2 to 3 repeats.
 
